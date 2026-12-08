@@ -20,6 +20,7 @@ New-Item -ItemType Directory -Force $modFolder | Out-Null
 Copy-Item (Join-Path $root 'mod_info.json') $modFolder
 Copy-Item (Join-Path $root 'data') $modFolder -Recurse
 Copy-Item (Join-Path $root 'jars') $modFolder -Recurse
+Copy-Item (Join-Path $root 'agent') $modFolder -Recurse
 Copy-Item (Join-Path $root 'LICENSE') $modFolder
 $readme = (Get-Content (Join-Path $root 'release-readme.txt') -Raw).Replace('{VERSION}', $version)
 [IO.File]::WriteAllText((Join-Path $modFolder 'README.txt'), $readme, (New-Object System.Text.UTF8Encoding($false)))

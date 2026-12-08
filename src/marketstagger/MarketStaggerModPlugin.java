@@ -9,17 +9,41 @@ import org.apache.log4j.Logger;
 public class MarketStaggerModPlugin extends BaseModPlugin {
 
     private static final Logger LOG = Global.getLogger(MarketStaggerModPlugin.class);
+    private static final String MOD_ID = "marketStagger";
     private static final String TICKS_PER_CYCLE_SETTING = "marketStaggerTicksPerCycle";
+    private static final String PATCH_PLANET_MARKETS_SETTING = "marketStaggerPatchPlanetMarkets";
 
+    private boolean prepatcherRunning;
     private VanillaMarketAdvance vanillaMarketAdvance;
+
+    @Override
+    public void onApplicationLoad() {
+        prepatcherRunning = PrepatcherDetector.isPrepatcherRunning();
+        if (prepatcherRunning) {
+            LOG.info("Market Stagger off: StarsectorPrepatcher is running and already schedules market updates");
+            return;
+        }
+        if (ticksPerCycle() <= 1 || !Global.getSettings().getBoolean(PATCH_PLANET_MARKETS_SETTING)) {
+            return;
+        }
+        String modFolder = Global.getSettings().getModManager().getModSpec(MOD_ID).getPath();
+        LOG.info("Market Stagger runtime patcher: " + RuntimePatcher.attach(modFolder));
+    }
 
     @Override
     public void onGameLoad(boolean newGame) {
         vanillaMarketAdvance = null;
-        int ticksPerCycle = Global.getSettings().getInt(TICKS_PER_CYCLE_SETTING);
+        if (prepatcherRunning) {
+            return;
+        }
+        int ticksPerCycle = ticksPerCycle();
         if (ticksPerCycle <= 1) {
             LOG.info("Market Stagger off: " + TICKS_PER_CYCLE_SETTING + " is " + ticksPerCycle);
             return;
+        }
+        String planetMarketPatch = System.getProperty(RuntimePatcher.PLANET_MARKET_PATCH_PROPERTY);
+        if (planetMarketPatch != null) {
+            LOG.info("Market Stagger planet market patch: " + planetMarketPatch);
         }
         SectorAPI sector = Global.getSector();
         EconomyAPI economy = sector.getEconomy();
@@ -54,5 +78,9 @@ public class MarketStaggerModPlugin extends BaseModPlugin {
     @Override
     public void onGameSaveFailed() {
         afterGameSave();
+    }
+
+    private static int ticksPerCycle() {
+        return Global.getSettings().getInt(TICKS_PER_CYCLE_SETTING);
     }
 }

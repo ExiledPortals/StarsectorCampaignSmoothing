@@ -1,5 +1,6 @@
 build/
 dist/
 jars/
+/agent/
 out/
 .idea/libraries/MarketStagger.xml

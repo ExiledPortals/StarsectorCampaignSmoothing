@@ -1,3 +1,4 @@
 {
-	"marketStaggerTicksPerCycle":8
+	"marketStaggerTicksPerCycle":8,
+	"marketStaggerPatchPlanetMarkets":true
 }

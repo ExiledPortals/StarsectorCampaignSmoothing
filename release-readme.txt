@@ -9,7 +9,9 @@ INSTALL
 
 Unzip into your Starsector mods folder so that you get mods\Market Stagger\mod_info.json, then enable Market Stagger in the launcher. After loading a save, starsector.log should contain the line "Market Stagger on".
 
-If another mod replaces the economy's market update with its own, starsector.log says "Market Stagger off" with the reason, and the game runs as it would without this mod.
+Nothing else to install: you don't need to edit vmparams or use a special launcher, and it works with Faster Rendering's launcher too.
+
+If you use StarsectorPrepatcher, Market Stagger switches itself off, because Prepatcher already does the same job. starsector.log then says "Market Stagger off: StarsectorPrepatcher is running". The same happens if another mod replaces the economy's market update with its own: starsector.log says "Market Stagger off" with the reason, and the game runs as it would without this mod.
 
 SAVES
 
@@ -21,7 +23,7 @@ Every market still receives exactly the time that passed, only in small chunks. 
 
 SETTINGS
 
-marketStaggerTicksPerCycle in data\config\settings.json sets how many ticks each market waits between updates (default 8). Setting it to 1 turns the mod off. Restart the game after changing it.
+marketStaggerTicksPerCycle in data\config\settings.json sets how many ticks each market waits between updates (default 8). Setting it to 1 turns the mod off. marketStaggerPatchPlanetMarkets (default true) lets the mod reach planet markets the game updates separately; this test build only counts those updates in starsector.log and doesn't change them yet. Restart the game after changing either setting.
 
 REPORTING BACK
 
