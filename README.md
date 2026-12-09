@@ -10,7 +10,7 @@ The market differences apply only to markets outside the star system you're in.
 - Timers inside market code that fire on an interval run about 6 in-game minutes late on average. Code that counts updates instead of adding up time runs less often.
 - On a tick where the game pauses or unpauses partway through, markets lose or gain that one tick's time.
 - Uncolonised planets outside your system update about once a second in vanilla and about once every 8 seconds with this mod, so their conditions can react up to about 0.7 in-game days late.
-- While fast-forwarding, the whole campaign updates in steps of up to about 1/30 of a second, as it would at 30 FPS. At 4x and 60 FPS that is two steps per frame instead of four, and the market delays above can double.
+- While fast-forwarding, the whole campaign updates in steps of about 1/30 of a second, as it would at 30 FPS, and up to about 1/20 of a second in a single slow frame. At 4x and 60 FPS that is two steps per frame instead of four. The number of steps only changes when the frame rate stays higher or lower for a few seconds. The market delays above can double.
 - Combat, the monthly economy update and anything that happens while paused are unchanged, and so are fleets at normal speed.
 
 ## Compatibility
