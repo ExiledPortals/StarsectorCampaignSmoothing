@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Compile Market Stagger against the game API, run its checks and write jars\MarketStagger.jar plus the runtime patcher in agent\.
+  Compile Campaign Smoothing against the game API, run its checks and write jars\CampaignSmoothing.jar plus the runtime patcher in agent\.
 #>
 param(
     [string]$GameInstall = 'E:\Dev\Starsector Installs\Starsector-0.98.5a-RC10',
@@ -79,44 +79,44 @@ Invoke-Javac $fixtureClasses $fixtureClasses @('test-fixtures')
 Invoke-Javac "$patcherClasses;$AsmJar" $patcherTestClasses @('test-patcher')
 Invoke-Javac "$agentClasses;$gameClassPath" $agentTestClasses @('test-agent')
 
-$modJar = Join-Path $jarsFolder 'MarketStagger.jar'
+$modJar = Join-Path $jarsFolder 'CampaignSmoothing.jar'
 Remove-Item -Force $modJar -ErrorAction SilentlyContinue
 Invoke-Tool "$jdk\jar.exe" @('--create', '--file', $modJar, '-C', $modClasses, '.') 'jar failed for the mod'
 
 $agentManifest = Join-Path $build 'agent-manifest.txt'
-[IO.File]::WriteAllText($agentManifest, "Agent-Class: marketstagger.agent.MarketStaggerAgent`nCan-Retransform-Classes: true`nCan-Redefine-Classes: false`n")
-Invoke-Tool "$jdk\jar.exe" @('--create', '--file', (Join-Path $agentFolder 'MarketStaggerAgent.jar'), '--manifest', $agentManifest, '-C', $agentClasses, '.') 'jar failed for the agent'
-Invoke-Tool "$jdk\jar.exe" @('--create', '--file', (Join-Path $agentFolder 'MarketStaggerPatcher.jar'), '-C', $patcherClasses, '.') 'jar failed for the patcher'
+[IO.File]::WriteAllText($agentManifest, "Agent-Class: campaignsmoothing.agent.CampaignSmoothingAgent`nCan-Retransform-Classes: true`nCan-Redefine-Classes: false`n")
+Invoke-Tool "$jdk\jar.exe" @('--create', '--file', (Join-Path $agentFolder 'CampaignSmoothingAgent.jar'), '--manifest', $agentManifest, '-C', $agentClasses, '.') 'jar failed for the agent'
+Invoke-Tool "$jdk\jar.exe" @('--create', '--file', (Join-Path $agentFolder 'CampaignSmoothingPatcher.jar'), '-C', $patcherClasses, '.') 'jar failed for the patcher'
 Copy-Item $AsmJar (Join-Path $agentFolder 'asm.jar')
 Copy-Item (Join-Path $root 'third-party\ASM-LICENSE.txt') $agentFolder
 
 Test-ScriptLoaderRules $modJar
 
-Invoke-Tool "$jdk\java.exe" @('-cp', "$modClasses;$testClasses", 'marketstagger.StaggeredSchedulerTest') 'scheduler checks failed'
-Invoke-Tool "$jdk\java.exe" @('-cp', "$modClasses;$testClasses", 'marketstagger.PrepatcherDetectorTest', 'false') 'Prepatcher detection checks failed without Prepatcher'
-Invoke-Tool "$jdk\java.exe" @('-cp', "$modClasses;$testClasses;$fixtureClasses", 'marketstagger.PrepatcherDetectorTest', 'true') 'Prepatcher detection checks failed with Prepatcher'
+Invoke-Tool "$jdk\java.exe" @('-cp', "$modClasses;$testClasses", 'campaignsmoothing.StaggeredSchedulerTest') 'scheduler checks failed'
+Invoke-Tool "$jdk\java.exe" @('-cp', "$modClasses;$testClasses", 'campaignsmoothing.PrepatcherDetectorTest', 'false') 'Prepatcher detection checks failed without Prepatcher'
+Invoke-Tool "$jdk\java.exe" @('-cp', "$modClasses;$testClasses;$fixtureClasses", 'campaignsmoothing.PrepatcherDetectorTest', 'true') 'Prepatcher detection checks failed with Prepatcher'
 
-Invoke-Tool "$jdk\java.exe" @('-Dmarketstagger.planetMarkets.ticksPerCycle=8', '-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'marketstagger.agent.PlanetMarketHookTest') 'planet market hook checks failed'
-Invoke-Tool "$jdk\java.exe" @('-Dmarketstagger.fastForward.maxStepSeconds=0.0333', '-cp', "$agentClasses;$agentTestClasses", 'marketstagger.agent.FastForwardHookTest') 'fast-forward hook checks failed'
+Invoke-Tool "$jdk\java.exe" @('-Dcampaignsmoothing.planetMarkets.ticksPerCycle=8', '-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.PlanetMarketHookTest') 'planet market hook checks failed'
+Invoke-Tool "$jdk\java.exe" @('-Dcampaignsmoothing.fastForward.maxStepSeconds=0.0333', '-cp', "$agentClasses;$agentTestClasses", 'campaignsmoothing.agent.FastForwardHookTest') 'fast-forward hook checks failed'
 
 for ($installIndex = 1; $installIndex -lt $testedInstalls.Count; $installIndex++) {
     Invoke-Javac (Get-GameClassPath $testedInstalls[$installIndex]) (Join-Path $build "compat-classes\$installIndex") @('src', 'agent-src')
 }
 
 $patchedGameJars = @($testedInstalls | ForEach-Object { Join-Path $_ 'starsector-core\starfarer_obf.jar' })
-Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'marketstagger.patcher.PlanetMarketPatchTest') + $patchedGameJars) 'planet market patch checks failed'
-Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'marketstagger.patcher.FastForwardPatchTest') + $patchedGameJars) 'fast-forward patch checks failed'
+Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.PlanetMarketPatchTest') + $patchedGameJars) 'planet market patch checks failed'
+Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.FastForwardPatchTest') + $patchedGameJars) 'fast-forward patch checks failed'
 
 $gameVerificationFlags = @('-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerificationLocal', '-XX:-BytecodeVerificationRemote')
 foreach ($install in $testedInstalls) {
     Write-Host "Runtime attach proof on $install"
     $installJava = Join-Path $install 'jre\bin\java.exe'
     $proofClassPath = "$modClasses;$testClasses;$(Get-GameClassPath $install)"
-    $selfAttachOutput = & $installJava @gameVerificationFlags '-Djdk.attach.allowAttachSelf=true' -cp $proofClassPath marketstagger.AttachProof $root
+    $selfAttachOutput = & $installJava @gameVerificationFlags '-Djdk.attach.allowAttachSelf=true' -cp $proofClassPath campaignsmoothing.AttachProof $root
     $selfAttachOutput | Write-Host
     if ($LASTEXITCODE -eq 0 -and ($selfAttachOutput -match 'has no attach support')) { continue }
     if ($LASTEXITCODE -ne 0 -or ($selfAttachOutput -match 'through a helper process')) { throw "runtime attach proof failed on $install when the game allows self-attach" }
-    $helperAttachOutput = & $installJava @gameVerificationFlags -cp $proofClassPath marketstagger.AttachProof $root
+    $helperAttachOutput = & $installJava @gameVerificationFlags -cp $proofClassPath campaignsmoothing.AttachProof $root
     $helperAttachOutput | Write-Host
     if ($LASTEXITCODE -ne 0 -or -not ($helperAttachOutput -match 'through a helper process')) { throw "runtime attach proof failed on $install through the helper process" }
 }

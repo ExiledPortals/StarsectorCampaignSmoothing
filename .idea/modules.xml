@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/MarketStagger.iml" filepath="$PROJECT_DIR$/MarketStagger.iml" />
+      <module fileurl="file://$PROJECT_DIR$/CampaignSmoothing.iml" filepath="$PROJECT_DIR$/CampaignSmoothing.iml" />
     </modules>
   </component>
 </project>

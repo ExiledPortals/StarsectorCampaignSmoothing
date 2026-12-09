@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Build Market Stagger and package it as dist\MarketStagger-<version>.zip, ready to unzip into a mods folder.
+  Build Campaign Smoothing and package it as dist\CampaignSmoothing-<version>.zip, ready to unzip into a mods folder.
 #>
 $ErrorActionPreference = 'Stop'
 $jdk = 'C:\Program Files\Java\jdk-17\bin'
@@ -13,7 +13,7 @@ $version = '{0}.{1}.{2}' -f $modInfo.version.major, $modInfo.version.minor, $mod
 
 $dist = Join-Path $root 'dist'
 $stage = Join-Path $dist 'stage'
-$modFolder = Join-Path $stage 'Market Stagger'
+$modFolder = Join-Path $stage 'Campaign Smoothing'
 Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $modFolder | Out-Null
 
@@ -25,9 +25,9 @@ Copy-Item (Join-Path $root 'LICENSE') $modFolder
 $readme = (Get-Content (Join-Path $root 'release-readme.txt') -Raw).Replace('{VERSION}', $version)
 [IO.File]::WriteAllText((Join-Path $modFolder 'README.txt'), $readme, (New-Object System.Text.UTF8Encoding($false)))
 
-$zipPath = Join-Path $dist "MarketStagger-$version.zip"
+$zipPath = Join-Path $dist "CampaignSmoothing-$version.zip"
 Remove-Item -Force $zipPath -ErrorAction SilentlyContinue
-& "$jdk\jar.exe" --create --no-manifest --file $zipPath -C $stage 'Market Stagger'
+& "$jdk\jar.exe" --create --no-manifest --file $zipPath -C $stage 'Campaign Smoothing'
 if ($LASTEXITCODE -ne 0) { throw 'zip failed' }
 Remove-Item -Recurse -Force $stage
 Write-Host "Packaged $zipPath"

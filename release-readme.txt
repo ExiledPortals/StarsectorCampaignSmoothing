@@ -1,4 +1,4 @@
-Market Stagger {VERSION} (test build)
+Campaign Smoothing {VERSION} (test build)
 For Starsector 0.98.5a. No other mods needed.
 
 WHAT IT DOES
@@ -9,11 +9,11 @@ When you fast-forward, including with SpeedUp, the game normally repeats the who
 
 INSTALL
 
-Unzip into your Starsector mods folder so that you get mods\Market Stagger\mod_info.json, then enable Market Stagger in the launcher. After loading a save, starsector.log should contain the line "Market Stagger on".
+Unzip into your Starsector mods folder so that you get mods\Campaign Smoothing\mod_info.json, then enable Campaign Smoothing in the launcher. If you had Market Stagger, this mod's old name, delete its folder first: Campaign Smoothing stays off while Market Stagger is enabled. After loading a save, starsector.log should contain the line "Campaign Smoothing on".
 
 Nothing else to install: you don't need to edit vmparams or use a special launcher, and it works with Fast Rendering's launcher too.
 
-If you use StarsectorPrepatcher, Market Stagger switches itself off, because Prepatcher already does the same job. starsector.log then says "Market Stagger off: StarsectorPrepatcher is running". The same happens if another mod replaces the economy's market update with its own: starsector.log says "Market Stagger off" with the reason, and the game runs as it would without this mod.
+If you use StarsectorPrepatcher, Campaign Smoothing switches itself off, because Prepatcher already does the same job. starsector.log then says "Campaign Smoothing off: StarsectorPrepatcher is running". The same happens if another mod replaces the economy's market update with its own: starsector.log says "Campaign Smoothing off" with the reason, and the game runs as it would without this mod.
 
 SAVES
 
@@ -25,7 +25,7 @@ Markets in the star system you're in are unchanged. Every other market still rec
 
 SETTINGS
 
-marketStaggerTicksPerCycle in data\config\settings.json sets how many ticks each market waits between updates (default 8). Setting it to 1 turns market staggering off. marketStaggerPatchPlanetMarkets (default true) lets the mod also stagger uncolonised planets, whose markets the game updates separately. marketStaggerFastForwardMaxStepSeconds (default 0.0333) is the usual campaign update step length while fast-forwarding, at most 0.0333 (1/30 of a second, the longest step the game itself ever uses); 0 turns that off. Restart the game after changing any of these settings.
+campaignSmoothingTicksPerCycle in data\config\settings.json sets how many ticks each market waits between updates (default 8). Setting it to 1 turns market staggering off. campaignSmoothingPatchPlanetMarkets (default true) lets the mod also stagger uncolonised planets, whose markets the game updates separately. campaignSmoothingFastForwardMaxStepSeconds (default 0.0333) is the usual campaign update step length while fast-forwarding, at most 0.0333 (1/30 of a second, the longest step the game itself ever uses); 0 turns that off. Restart the game after changing any of these settings.
 
 REPORTING BACK
 

@@ -1,5 +1,5 @@
 {
-	"marketStaggerTicksPerCycle":8,
-	"marketStaggerPatchPlanetMarkets":true,
-	"marketStaggerFastForwardMaxStepSeconds":0.0333
+	"campaignSmoothingTicksPerCycle":8,
+	"campaignSmoothingPatchPlanetMarkets":true,
+	"campaignSmoothingFastForwardMaxStepSeconds":0.0333
 }

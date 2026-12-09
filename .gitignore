@@ -3,4 +3,4 @@ dist/
 jars/
 /agent/
 out/
-.idea/libraries/MarketStagger.xml
+.idea/libraries/CampaignSmoothing.xml

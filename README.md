@@ -1,6 +1,6 @@
-# Market Stagger
+# Campaign Smoothing
 
-Starsector updates every market in the sector on every campaign tick, and several times per frame at higher campaign speeds. With many colonies, or with mods that add work to each market, that becomes a large share of every frame and makes the campaign map choppy. Market Stagger updates each market once every 8 ticks instead and hands it all the time that passed since its last update, so the same work is spread evenly across frames. Markets in the star system you're in still update every tick, as in vanilla. It also attaches a small patcher to the running game to do the same for uncolonised planets, whose markets the game updates separately. When you fast-forward, including with SpeedUp, the game normally repeats the whole campaign update several times per frame. Market Stagger makes it run fewer, longer updates instead, so each frame does less work for the same game speed.
+Starsector updates every market in the sector on every campaign tick, and several times per frame at higher campaign speeds. With many colonies, or with mods that add work to each market, that becomes a large share of every frame and makes the campaign map choppy. Campaign Smoothing updates each market once every 8 ticks instead and hands it all the time that passed since its last update, so the same work is spread evenly across frames. Markets in the star system you're in still update every tick, as in vanilla. It also attaches a small patcher to the running game to do the same for uncolonised planets, whose markets the game updates separately. When you fast-forward, including with SpeedUp, the game normally repeats the whole campaign update several times per frame. Campaign Smoothing makes it run fewer, longer updates instead, so each frame does less work for the same game speed.
 
 ## Known differences from vanilla
 
@@ -15,4 +15,4 @@ The market differences apply only to markets outside the star system you're in.
 
 ## Compatibility
 
-Safe to add to or remove from an existing save, since the game's own market update is switched back on before every save. Works with the vanilla launcher and with Fast Rendering. If Starsector Prepatcher is running, Market Stagger turns itself off. Prepatcher already does the same job.
+Safe to add to or remove from an existing save, since the game's own market update is switched back on before every save. Works with the vanilla launcher and with Fast Rendering. If Starsector Prepatcher is running, Campaign Smoothing turns itself off. Prepatcher already does the same job. Campaign Smoothing was called Market Stagger until 0.1.1, and it also turns itself off while the old Market Stagger is enabled.

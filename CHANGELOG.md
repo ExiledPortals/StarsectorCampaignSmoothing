@@ -1,15 +1,16 @@
-# Market Stagger Changelog
+# Campaign Smoothing Changelog
 
 Version 0.1.1 (2026-12-09)
 
 Save compatible.
 
+- Renamed from Market Stagger to Campaign Smoothing, since it now smooths fast-forward too. Delete the old Market Stagger folder from your mods folder, because Campaign Smoothing stays off while Market Stagger is enabled. Its settings now start with campaignSmoothing.
 - Markets in the star system you're in update every tick again, as in vanilla. Only markets elsewhere are staggered.
 - Turns itself off when StarsectorPrepatcher is running, since Prepatcher already spreads out market updates.
 - Uncolonised planets outside your star system are now staggered too. This attaches a small patcher to the running game and works with both the vanilla and Fast Rendering launchers.
 - When fast-forwarding, including with SpeedUp, the campaign now runs fewer, longer updates per frame instead of repeating every update at its normal length. At 4x and 60 FPS that is two updates per frame instead of four. Each update covers about 1/30 of a second, as at 30 FPS. The number of updates only changes when the frame rate stays higher or lower for a few seconds, so it doesn't change from one frame to the next.
-- New marketStaggerFastForwardMaxStepSeconds setting in data\config\settings.json sets that step length, up to 1/30 of a second; 0 turns it off.
-- New marketStaggerPatchPlanetMarkets setting in data\config\settings.json switches the planet stagger off.
+- New campaignSmoothingFastForwardMaxStepSeconds setting in data\config\settings.json sets that step length, up to 1/30 of a second; 0 turns it off.
+- New campaignSmoothingPatchPlanetMarkets setting in data\config\settings.json switches the planet stagger off.
 
 Version 0.1.0 (2026-12-05)
 

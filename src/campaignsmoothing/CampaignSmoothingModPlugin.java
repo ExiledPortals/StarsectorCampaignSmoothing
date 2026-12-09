@@ -1,0 +1,121 @@
+package campaignsmoothing;
+
+import com.fs.starfarer.api.BaseModPlugin;
+import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.SectorAPI;
+import com.fs.starfarer.api.campaign.econ.EconomyAPI;
+import org.apache.log4j.Logger;
+
+public class CampaignSmoothingModPlugin extends BaseModPlugin {
+
+    private static final Logger LOG = Global.getLogger(CampaignSmoothingModPlugin.class);
+    private static final String MOD_ID = "campaignSmoothing";
+    private static final String OLD_MOD_ID = "marketStagger";
+    private static final String TICKS_PER_CYCLE_SETTING = "campaignSmoothingTicksPerCycle";
+    private static final String PATCH_PLANET_MARKETS_SETTING = "campaignSmoothingPatchPlanetMarkets";
+    private static final String FAST_FORWARD_MAX_STEP_SETTING = "campaignSmoothingFastForwardMaxStepSeconds";
+
+    private boolean standingDown;
+    private VanillaMarketAdvance vanillaMarketAdvance;
+    private PlanetMarketHookAccess planetMarketHook;
+
+    @Override
+    public void onApplicationLoad() {
+        if (PrepatcherDetector.isPrepatcherRunning()) {
+            LOG.info("Campaign Smoothing off: StarsectorPrepatcher is running and already schedules market updates");
+            standingDown = true;
+            return;
+        }
+        if (Global.getSettings().getModManager().isModEnabled(OLD_MOD_ID)) {
+            LOG.warn("Campaign Smoothing off: Market Stagger, its old version, is still enabled. "
+                    + "Delete the Market Stagger folder from your mods folder");
+            standingDown = true;
+            return;
+        }
+        int ticksPerCycle = ticksPerCycle();
+        boolean patchPlanetMarkets = ticksPerCycle > 1 && Global.getSettings().getBoolean(PATCH_PLANET_MARKETS_SETTING);
+        float fastForwardMaxStep = Global.getSettings().getFloat(FAST_FORWARD_MAX_STEP_SETTING);
+        if (!patchPlanetMarkets && fastForwardMaxStep <= 0f) {
+            return;
+        }
+        if (!AttachSupport.isAvailable()) {
+            LOG.info("Campaign Smoothing runtime patcher off: this game's Java runtime has no attach support, "
+                    + "so uncolonised planets and fast-forward stay as in vanilla");
+            return;
+        }
+        if (patchPlanetMarkets) {
+            System.setProperty(PlanetMarketHookAccess.TICKS_PER_CYCLE_PROPERTY, Integer.toString(ticksPerCycle));
+        }
+        if (fastForwardMaxStep > 0f) {
+            System.setProperty(RuntimePatcher.FAST_FORWARD_MAX_STEP_PROPERTY, Float.toString(fastForwardMaxStep));
+        }
+        String modFolder = Global.getSettings().getModManager().getModSpec(MOD_ID).getPath();
+        LOG.info("Campaign Smoothing runtime patcher: " + RuntimePatcher.attach(modFolder));
+        planetMarketHook = PlanetMarketHookAccess.findIfPatched();
+    }
+
+    @Override
+    public void onGameLoad(boolean newGame) {
+        vanillaMarketAdvance = null;
+        if (planetMarketHook != null) {
+            planetMarketHook.forgetHeldTime();
+        }
+        if (standingDown) {
+            return;
+        }
+        logPatchStatus("planet market patch", RuntimePatcher.PLANET_MARKET_PATCH_PROPERTY);
+        logPatchStatus("fast-forward patch", RuntimePatcher.FAST_FORWARD_PATCH_PROPERTY);
+        int ticksPerCycle = ticksPerCycle();
+        if (ticksPerCycle <= 1) {
+            LOG.info("Campaign Smoothing off: " + TICKS_PER_CYCLE_SETTING + " is " + ticksPerCycle);
+            return;
+        }
+        SectorAPI sector = Global.getSector();
+        EconomyAPI economy = sector.getEconomy();
+        try {
+            vanillaMarketAdvance = VanillaMarketAdvance.find(economy);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOG.warn("Campaign Smoothing off: can't reach the economy's skipMarketAdvance flag on "
+                    + economy.getClass().getName(), e);
+            return;
+        }
+        vanillaMarketAdvance.setSkipped(economy, true);
+        if (!sector.hasTransientScript(MarketStaggerScript.class)) {
+            sector.addTransientScript(new MarketStaggerScript(vanillaMarketAdvance, ticksPerCycle));
+        }
+        LOG.info("Campaign Smoothing on: each market advances once every " + ticksPerCycle + " campaign ticks");
+    }
+
+    @Override
+    public void beforeGameSave() {
+        if (planetMarketHook != null) {
+            planetMarketHook.advanceHeldTime();
+        }
+        if (vanillaMarketAdvance != null) {
+            vanillaMarketAdvance.setSkipped(Global.getSector().getEconomy(), false);
+        }
+    }
+
+    @Override
+    public void afterGameSave() {
+        if (vanillaMarketAdvance != null) {
+            vanillaMarketAdvance.setSkipped(Global.getSector().getEconomy(), true);
+        }
+    }
+
+    @Override
+    public void onGameSaveFailed() {
+        afterGameSave();
+    }
+
+    private static void logPatchStatus(String patchName, String statusProperty) {
+        String status = System.getProperty(statusProperty);
+        if (status != null) {
+            LOG.info("Campaign Smoothing " + patchName + ": " + status);
+        }
+    }
+
+    private static int ticksPerCycle() {
+        return Global.getSettings().getInt(TICKS_PER_CYCLE_SETTING);
+    }
+}
