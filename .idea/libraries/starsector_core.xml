@@ -1,15 +1,15 @@
 <component name="libraryTable">
   <library name="starsector-core">
     <CLASSES>
-      <root url="jar://E:/Dev/Starsector-0.98.5a-RC9/starsector-core/starfarer.api.jar!/" />
-      <root url="jar://E:/Dev/Starsector-0.98.5a-RC9/starsector-core/log4j-1.2.9.jar!/" />
-      <root url="jar://E:/Dev/Starsector-0.98.5a-RC9/starsector-core/json.jar!/" />
-      <root url="jar://E:/Dev/Starsector-0.98.5a-RC9/starsector-core/lwjgl.jar!/" />
-      <root url="jar://E:/Dev/Starsector-0.98.5a-RC9/starsector-core/lwjgl_util.jar!/" />
+      <root url="jar://E:/Dev/Starsector Installs/Starsector-0.98.5a-RC10/starsector-core/starfarer.api.jar!/" />
+      <root url="jar://E:/Dev/Starsector Installs/Starsector-0.98.5a-RC10/starsector-core/log4j-1.2.9.jar!/" />
+      <root url="jar://E:/Dev/Starsector Installs/Starsector-0.98.5a-RC10/starsector-core/json.jar!/" />
+      <root url="jar://E:/Dev/Starsector Installs/Starsector-0.98.5a-RC10/starsector-core/lwjgl.jar!/" />
+      <root url="jar://E:/Dev/Starsector Installs/Starsector-0.98.5a-RC10/starsector-core/lwjgl_util.jar!/" />
     </CLASSES>
     <JAVADOC />
     <SOURCES>
-      <root url="jar://E:/Dev/Starsector-0.98.5a-RC9/starsector-core/starfarer.api.zip!/" />
+      <root url="jar://E:/Dev/Starsector Installs/Starsector-0.98.5a-RC10/starsector-core/starfarer.api.zip!/" />
     </SOURCES>
   </library>
 </component>

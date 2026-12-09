@@ -8,6 +8,7 @@
       <sourceFolder url="file://$MODULE_DIR$/patcher-src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/test" isTestSource="true" />
       <sourceFolder url="file://$MODULE_DIR$/test-patcher" isTestSource="true" />
+      <sourceFolder url="file://$MODULE_DIR$/test-agent" isTestSource="true" />
       <sourceFolder url="file://$MODULE_DIR$/test-fixtures" isTestSource="true" />
       <excludeFolder url="file://$MODULE_DIR$/build" />
       <excludeFolder url="file://$MODULE_DIR$/agent" />

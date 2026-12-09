@@ -3,13 +3,15 @@ For Starsector 0.98.5a. No other mods needed.
 
 WHAT IT DOES
 
-Starsector updates every market in the sector on every frame, and several times per frame at higher campaign speeds. With many colonies, or with mods that add work to each market, that becomes a large share of every frame and makes the campaign map choppy. This mod updates each market once every 8 campaign ticks instead and hands it all the time that passed since its last update, so the same work is spread evenly across frames.
+Starsector updates every market in the sector on every frame, and several times per frame at higher campaign speeds. With many colonies, or with mods that add work to each market, that becomes a large share of every frame and makes the campaign map choppy. This mod updates each market once every 8 campaign ticks instead and hands it all the time that passed since its last update, so the same work is spread evenly across frames. Markets in the star system you're in still update every tick, as in vanilla.
+
+When you fast-forward, including with SpeedUp, the game normally repeats the whole campaign update several times per frame. This mod makes it run fewer, longer updates instead, so each frame does less work for the same game speed.
 
 INSTALL
 
 Unzip into your Starsector mods folder so that you get mods\Market Stagger\mod_info.json, then enable Market Stagger in the launcher. After loading a save, starsector.log should contain the line "Market Stagger on".
 
-Nothing else to install: you don't need to edit vmparams or use a special launcher, and it works with Faster Rendering's launcher too.
+Nothing else to install: you don't need to edit vmparams or use a special launcher, and it works with Fast Rendering's launcher too.
 
 If you use StarsectorPrepatcher, Market Stagger switches itself off, because Prepatcher already does the same job. starsector.log then says "Market Stagger off: StarsectorPrepatcher is running". The same happens if another mod replaces the economy's market update with its own: starsector.log says "Market Stagger off" with the reason, and the game runs as it would without this mod.
 
@@ -19,11 +21,11 @@ Safe to add to or remove from an existing playthrough. The game's own market upd
 
 WHAT CHANGES IN PLAY
 
-Every market still receives exactly the time that passed, only in small chunks. Things a market tracks, such as construction and upgrades, temporary price and supply effects, and income changes after a stability change, can finish up to about 12 in-game minutes later than usual, or up to about 40 at low frame rates. Timers inside market code that fire on an interval run about 6 in-game minutes later on average. Fleets, combat, the monthly economy update and anything that happens while the game is paused are unchanged.
+Markets in the star system you're in are unchanged. Every other market still receives exactly the time that passed, only in small chunks. Things a market tracks, such as construction and upgrades, temporary price and supply effects, and income changes after a stability change, can finish up to about 12 in-game minutes later than usual, or up to about 40 at low frame rates. Timers inside market code that fire on an interval run about 6 in-game minutes later on average. Uncolonised planets outside your system update about once every 8 seconds instead of once a second, so their conditions can react up to about 0.7 in-game days late. While fast-forwarding, the whole campaign updates in steps of up to about 1/30 of a second, as it would at 30 FPS, so the market delays above can double. Combat, the monthly economy update and anything that happens while the game is paused are unchanged, and so are fleets at normal speed.
 
 SETTINGS
 
-marketStaggerTicksPerCycle in data\config\settings.json sets how many ticks each market waits between updates (default 8). Setting it to 1 turns the mod off. marketStaggerPatchPlanetMarkets (default true) lets the mod reach planet markets the game updates separately; this test build only counts those updates in starsector.log and doesn't change them yet. Restart the game after changing either setting.
+marketStaggerTicksPerCycle in data\config\settings.json sets how many ticks each market waits between updates (default 8). Setting it to 1 turns market staggering off. marketStaggerPatchPlanetMarkets (default true) lets the mod also stagger uncolonised planets, whose markets the game updates separately. marketStaggerFastForwardMaxStepSeconds (default 0.0333) is the longest campaign update step allowed while fast-forwarding, at most 0.0333 (1/30 of a second, the longest step the game itself ever uses); 0 turns that off. Restart the game after changing any of these settings.
 
 REPORTING BACK
 

@@ -3,6 +3,7 @@ package marketstagger;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 public final class StaggeredScheduler<T> {
 
@@ -35,6 +36,10 @@ public final class StaggeredScheduler<T> {
     }
 
     public void advance(List<T> items, float amount) {
+        advance(items, amount, item -> false);
+    }
+
+    public void advance(List<T> items, float amount, Predicate<T> runsEveryTick) {
         int dueBucket = (int) (tick % ticksPerCycle);
         for (T item : items) {
             Slot slot = slotsByItem.get(item);
@@ -45,7 +50,7 @@ public final class StaggeredScheduler<T> {
             }
             slot.pendingAmount += amount;
             slot.lastSeenTick = tick;
-            if (slot.bucket == dueBucket) {
+            if (slot.bucket == dueBucket || runsEveryTick.test(item)) {
                 float dueAmount = slot.pendingAmount;
                 slot.pendingAmount = 0f;
                 advancer.advance(item, dueAmount);

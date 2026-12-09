@@ -17,6 +17,8 @@ public final class RuntimePatcher {
 
     public static final String AGENT_LOADED_PROPERTY = "marketstagger.agent.loaded";
     public static final String PLANET_MARKET_PATCH_PROPERTY = "marketstagger.agent.planetMarkets";
+    public static final String FAST_FORWARD_PATCH_PROPERTY = "marketstagger.agent.fastForward";
+    public static final String FAST_FORWARD_MAX_STEP_PROPERTY = "marketstagger.fastForward.maxStepSeconds";
 
     private static final Logger LOG = Logger.getLogger(RuntimePatcher.class);
     private static final String AGENT_FOLDER_NAME = "agent";
@@ -56,7 +58,8 @@ public final class RuntimePatcher {
 
     private static String status() {
         return System.getProperty(AGENT_LOADED_PROPERTY, "agent didn't report back") + "; planet markets: "
-                + System.getProperty(PLANET_MARKET_PATCH_PROPERTY, "no status");
+                + System.getProperty(PLANET_MARKET_PATCH_PROPERTY, "off") + "; fast-forward: "
+                + System.getProperty(FAST_FORWARD_PATCH_PROPERTY, "off");
     }
 
     private static String attachThroughHelper(String gamePid, String agentJar, String agentFolder, String separator) {

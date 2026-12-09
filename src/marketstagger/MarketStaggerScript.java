@@ -2,7 +2,9 @@ package marketstagger;
 
 import com.fs.starfarer.api.EveryFrameScript;
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.LocationAPI;
 import com.fs.starfarer.api.campaign.SectorAPI;
+import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.econ.EconomyAPI;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.campaign.econ.MarketConditionAPI;
@@ -39,8 +41,19 @@ final class MarketStaggerScript implements EveryFrameScript {
         if (sector.isPaused()) {
             advanceConditionsThatRunWhilePaused(economy, amount);
         } else {
-            scheduler.advance(economy.getMarketsCopy(), amount);
+            LocationAPI playerLocation = sector.getCurrentLocation();
+            scheduler.advance(economy.getMarketsCopy(), amount,
+                    market -> playerLocation != null && locationOf(market) == playerLocation);
         }
+    }
+
+    private static LocationAPI locationOf(MarketAPI market) {
+        LocationAPI location = market.getContainingLocation();
+        if (location != null) {
+            return location;
+        }
+        SectorEntityToken primaryEntity = market.getPrimaryEntity();
+        return primaryEntity == null ? null : primaryEntity.getContainingLocation();
     }
 
     private static void advanceConditionsThatRunWhilePaused(EconomyAPI economy, float amount) {

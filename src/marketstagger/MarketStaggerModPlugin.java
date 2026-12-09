@@ -12,9 +12,11 @@ public class MarketStaggerModPlugin extends BaseModPlugin {
     private static final String MOD_ID = "marketStagger";
     private static final String TICKS_PER_CYCLE_SETTING = "marketStaggerTicksPerCycle";
     private static final String PATCH_PLANET_MARKETS_SETTING = "marketStaggerPatchPlanetMarkets";
+    private static final String FAST_FORWARD_MAX_STEP_SETTING = "marketStaggerFastForwardMaxStepSeconds";
 
     private boolean prepatcherRunning;
     private VanillaMarketAdvance vanillaMarketAdvance;
+    private PlanetMarketHookAccess planetMarketHook;
 
     @Override
     public void onApplicationLoad() {
@@ -23,27 +25,43 @@ public class MarketStaggerModPlugin extends BaseModPlugin {
             LOG.info("Market Stagger off: StarsectorPrepatcher is running and already schedules market updates");
             return;
         }
-        if (ticksPerCycle() <= 1 || !Global.getSettings().getBoolean(PATCH_PLANET_MARKETS_SETTING)) {
+        int ticksPerCycle = ticksPerCycle();
+        boolean patchPlanetMarkets = ticksPerCycle > 1 && Global.getSettings().getBoolean(PATCH_PLANET_MARKETS_SETTING);
+        float fastForwardMaxStep = Global.getSettings().getFloat(FAST_FORWARD_MAX_STEP_SETTING);
+        if (!patchPlanetMarkets && fastForwardMaxStep <= 0f) {
             return;
+        }
+        if (!AttachSupport.isAvailable()) {
+            LOG.info("Market Stagger runtime patcher off: this game's Java runtime has no attach support, "
+                    + "so uncolonised planets and fast-forward stay as in vanilla");
+            return;
+        }
+        if (patchPlanetMarkets) {
+            System.setProperty(PlanetMarketHookAccess.TICKS_PER_CYCLE_PROPERTY, Integer.toString(ticksPerCycle));
+        }
+        if (fastForwardMaxStep > 0f) {
+            System.setProperty(RuntimePatcher.FAST_FORWARD_MAX_STEP_PROPERTY, Float.toString(fastForwardMaxStep));
         }
         String modFolder = Global.getSettings().getModManager().getModSpec(MOD_ID).getPath();
         LOG.info("Market Stagger runtime patcher: " + RuntimePatcher.attach(modFolder));
+        planetMarketHook = PlanetMarketHookAccess.findIfPatched();
     }
 
     @Override
     public void onGameLoad(boolean newGame) {
         vanillaMarketAdvance = null;
+        if (planetMarketHook != null) {
+            planetMarketHook.forgetHeldTime();
+        }
         if (prepatcherRunning) {
             return;
         }
+        logPatchStatus("planet market patch", RuntimePatcher.PLANET_MARKET_PATCH_PROPERTY);
+        logPatchStatus("fast-forward patch", RuntimePatcher.FAST_FORWARD_PATCH_PROPERTY);
         int ticksPerCycle = ticksPerCycle();
         if (ticksPerCycle <= 1) {
             LOG.info("Market Stagger off: " + TICKS_PER_CYCLE_SETTING + " is " + ticksPerCycle);
             return;
-        }
-        String planetMarketPatch = System.getProperty(RuntimePatcher.PLANET_MARKET_PATCH_PROPERTY);
-        if (planetMarketPatch != null) {
-            LOG.info("Market Stagger planet market patch: " + planetMarketPatch);
         }
         SectorAPI sector = Global.getSector();
         EconomyAPI economy = sector.getEconomy();
@@ -63,6 +81,9 @@ public class MarketStaggerModPlugin extends BaseModPlugin {
 
     @Override
     public void beforeGameSave() {
+        if (planetMarketHook != null) {
+            planetMarketHook.advanceHeldTime();
+        }
         if (vanillaMarketAdvance != null) {
             vanillaMarketAdvance.setSkipped(Global.getSector().getEconomy(), false);
         }
@@ -78,6 +99,13 @@ public class MarketStaggerModPlugin extends BaseModPlugin {
     @Override
     public void onGameSaveFailed() {
         afterGameSave();
+    }
+
+    private static void logPatchStatus(String patchName, String statusProperty) {
+        String status = System.getProperty(statusProperty);
+        if (status != null) {
+            LOG.info("Market Stagger " + patchName + ": " + status);
+        }
     }
 
     private static int ticksPerCycle() {

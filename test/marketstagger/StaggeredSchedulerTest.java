@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 public final class StaggeredSchedulerTest {
 
@@ -42,6 +43,9 @@ public final class StaggeredSchedulerTest {
         marketsSpreadEvenlyOverTicks();
         oneTickPerCycleMatchesVanilla();
         removedMarketsAreForgottenAndNewOnesPickedUp();
+        marketsInPlayerLocationAdvanceEveryTick();
+        enteringPlayerLocationHandsOverHeldTime();
+        leavingPlayerLocationResumesStagger();
         if (failures > 0) {
             System.out.println(failures + " check(s) failed");
             System.exit(1);
@@ -135,6 +139,60 @@ public final class StaggeredSchedulerTest {
                 + scheduler.trackedItemCount());
         check(scheduler.pendingAmountFor(removed) == 0f, "removed market no longer tracked");
         check(recorder.advanceCalls.getOrDefault(added, 0) == 1, "new market advanced within its first cycle");
+    }
+
+    private static void marketsInPlayerLocationAdvanceEveryTick() {
+        List<Market> markets = markets(16);
+        Set<Market> playerLocationMarkets = Set.of(markets.get(2), markets.get(9));
+        Recorder recorder = new Recorder();
+        StaggeredScheduler<Market> scheduler = new StaggeredScheduler<>(8, recorder);
+        for (int tick = 0; tick < 8; tick++) {
+            recorder.calledThisTick.clear();
+            scheduler.advance(markets, 0.016f, playerLocationMarkets::contains);
+            check(recorder.calledThisTick.containsAll(playerLocationMarkets),
+                    "player location markets advance on tick " + tick);
+        }
+        for (Market market : playerLocationMarkets) {
+            check(recorder.advanceCalls.get(market) == 8, market + " advanced every tick, was "
+                    + recorder.advanceCalls.get(market));
+            check(scheduler.pendingAmountFor(market) == 0f, market + " holds no time");
+        }
+        check(recorder.advanceCalls.get(markets.get(0)) == 1, "other markets stay staggered");
+    }
+
+    private static void enteringPlayerLocationHandsOverHeldTime() {
+        List<Market> markets = markets(8);
+        Market arriving = markets.get(7);
+        Recorder recorder = new Recorder();
+        StaggeredScheduler<Market> scheduler = new StaggeredScheduler<>(8, recorder);
+        for (int tick = 0; tick < 5; tick++) {
+            scheduler.advance(markets, 0.01f);
+        }
+        check(recorder.advanceCalls.getOrDefault(arriving, 0) == 0, "arriving market not yet due");
+        recorder.calledThisTick.clear();
+        scheduler.advance(markets, 0.01f, market -> market == arriving);
+        check(recorder.calledThisTick.contains(arriving), "arriving market advances at once");
+        check(Math.abs(recorder.advancedAmount.get(arriving) - 0.06f) < 1e-6,
+                "arriving market gets the held time plus this tick, was " + recorder.advancedAmount.get(arriving));
+        check(scheduler.pendingAmountFor(arriving) == 0f, "arriving market holds no time");
+    }
+
+    private static void leavingPlayerLocationResumesStagger() {
+        List<Market> markets = markets(8);
+        Market leaving = markets.get(3);
+        Recorder recorder = new Recorder();
+        StaggeredScheduler<Market> scheduler = new StaggeredScheduler<>(8, recorder);
+        for (int tick = 0; tick < 13; tick++) {
+            scheduler.advance(markets, 0.01f, market -> market == leaving);
+        }
+        int callsWhileInLocation = recorder.advanceCalls.get(leaving);
+        for (int tick = 0; tick < 16; tick++) {
+            scheduler.advance(markets, 0.01f);
+        }
+        check(recorder.advanceCalls.get(leaving) - callsWhileInLocation == 2,
+                "leaving market advances once per cycle again");
+        float received = recorder.advancedAmount.get(leaving) + scheduler.pendingAmountFor(leaving);
+        check(Math.abs(received - 0.29f) < 1e-5, "leaving market keeps all elapsed time, was " + received);
     }
 
     private static void check(boolean condition, String description) {

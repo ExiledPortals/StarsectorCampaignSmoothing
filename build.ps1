@@ -3,9 +3,12 @@
   Compile Market Stagger against the game API, run its checks and write jars\MarketStagger.jar plus the runtime patcher in agent\.
 #>
 param(
-    [string]$GameCore = 'E:\Dev\Starsector-0.98.5a-RC9\starsector-core',
-    [string]$GameJava = 'E:\Dev\Starsector-0.98.5a-RC9\jre\bin\java.exe',
-    [string]$OldestGameCore = 'E:\Dev\ExiledSector-parallel-work\libs\0.98a-RC8',
+    [string]$GameInstall = 'E:\Dev\Starsector Installs\Starsector-0.98.5a-RC10',
+    [string[]]$OtherGameInstalls = @(
+        'E:\Dev\Starsector Installs\Starsector-0.98.5a-RC9',
+        'E:\Dev\Starsector Installs\Starsector-0.98.5a-RC8\Starsector',
+        'E:\Dev\Starsector Installs\Starsector-0.98.5a',
+        'E:\Dev\Starsector Installs\Starsector'),
     [string]$AsmJar = "$env:USERPROFILE\.m2\repository\org\ow2\asm\asm\9.9.1\asm-9.9.1.jar"
 )
 
@@ -15,6 +18,13 @@ $root = $PSScriptRoot
 $build = Join-Path $root 'build'
 $jarsFolder = Join-Path $root 'jars'
 $agentFolder = Join-Path $root 'agent'
+$testedInstalls = @($GameInstall) + @($OtherGameInstalls | Where-Object {
+    if (Test-Path (Join-Path $_ 'starsector-core\starfarer_obf.jar')) { $true } else { Write-Warning "Skipping the game install $_ : not found"; $false }
+})
+
+function Get-GameClassPath([string]$Install) {
+    (Get-ChildItem (Join-Path $Install 'starsector-core') -Filter *.jar | ForEach-Object FullName) -join ';'
+}
 
 function Invoke-Tool([string]$Tool, [string[]]$Arguments, [string]$FailureMessage) {
     & $Tool @Arguments
@@ -52,13 +62,14 @@ Remove-Item -Recurse -Force $build, $agentFolder -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $build, $jarsFolder, $agentFolder | Out-Null
 if (-not (Test-Path $AsmJar)) { throw "ASM not found at $AsmJar" }
 
-$gameClassPath = (Get-ChildItem $GameCore -Filter *.jar | ForEach-Object FullName) -join ';'
+$gameClassPath = Get-GameClassPath $GameInstall
 $modClasses = Join-Path $build 'classes'
 $agentClasses = Join-Path $build 'agent-classes'
 $patcherClasses = Join-Path $build 'patcher-classes'
 $testClasses = Join-Path $build 'test-classes'
 $fixtureClasses = Join-Path $build 'fixture-classes'
 $patcherTestClasses = Join-Path $build 'patcher-test-classes'
+$agentTestClasses = Join-Path $build 'agent-test-classes'
 
 Invoke-Javac $gameClassPath $modClasses @('src') @('-Xlint:all')
 Invoke-Javac $gameClassPath $agentClasses @('agent-src') @('-Xlint:all')
@@ -66,6 +77,7 @@ Invoke-Javac $AsmJar $patcherClasses @('patcher-src') @('-Xlint:all')
 Invoke-Javac "$modClasses;$gameClassPath" $testClasses @('test')
 Invoke-Javac $fixtureClasses $fixtureClasses @('test-fixtures')
 Invoke-Javac "$patcherClasses;$AsmJar" $patcherTestClasses @('test-patcher')
+Invoke-Javac "$agentClasses;$gameClassPath" $agentTestClasses @('test-agent')
 
 $modJar = Join-Path $jarsFolder 'MarketStagger.jar'
 Remove-Item -Force $modJar -ErrorAction SilentlyContinue
@@ -84,18 +96,29 @@ Invoke-Tool "$jdk\java.exe" @('-cp', "$modClasses;$testClasses", 'marketstagger.
 Invoke-Tool "$jdk\java.exe" @('-cp', "$modClasses;$testClasses", 'marketstagger.PrepatcherDetectorTest', 'false') 'Prepatcher detection checks failed without Prepatcher'
 Invoke-Tool "$jdk\java.exe" @('-cp', "$modClasses;$testClasses;$fixtureClasses", 'marketstagger.PrepatcherDetectorTest', 'true') 'Prepatcher detection checks failed with Prepatcher'
 
-$patchedGameJars = @(Join-Path $GameCore 'starfarer_obf.jar')
-$oldestGameJar = Join-Path $OldestGameCore 'starfarer_obf.jar'
-if (Test-Path $oldestGameJar) { $patchedGameJars += $oldestGameJar } else { Write-Warning "Skipping the oldest game build: $oldestGameJar not found" }
-Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'marketstagger.patcher.PlanetMarketPatchTest') + $patchedGameJars) 'planet market patch checks failed'
+Invoke-Tool "$jdk\java.exe" @('-Dmarketstagger.planetMarkets.ticksPerCycle=8', '-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'marketstagger.agent.PlanetMarketHookTest') 'planet market hook checks failed'
+Invoke-Tool "$jdk\java.exe" @('-Dmarketstagger.fastForward.maxStepSeconds=0.0333', '-cp', "$agentClasses;$agentTestClasses", 'marketstagger.agent.FastForwardHookTest') 'fast-forward hook checks failed'
 
-$proofClassPath = "$modClasses;$testClasses;$gameClassPath"
+for ($installIndex = 1; $installIndex -lt $testedInstalls.Count; $installIndex++) {
+    Invoke-Javac (Get-GameClassPath $testedInstalls[$installIndex]) (Join-Path $build "compat-classes\$installIndex") @('src', 'agent-src')
+}
+
+$patchedGameJars = @($testedInstalls | ForEach-Object { Join-Path $_ 'starsector-core\starfarer_obf.jar' })
+Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'marketstagger.patcher.PlanetMarketPatchTest') + $patchedGameJars) 'planet market patch checks failed'
+Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'marketstagger.patcher.FastForwardPatchTest') + $patchedGameJars) 'fast-forward patch checks failed'
+
 $gameVerificationFlags = @('-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerificationLocal', '-XX:-BytecodeVerificationRemote')
-$selfAttachOutput = & $GameJava @gameVerificationFlags '-Djdk.attach.allowAttachSelf=true' -cp $proofClassPath marketstagger.AttachProof $root
-$selfAttachOutput | Write-Host
-if ($LASTEXITCODE -ne 0 -or ($selfAttachOutput -match 'through a helper process')) { throw 'runtime attach proof failed when the game allows self-attach' }
-$helperAttachOutput = & $GameJava @gameVerificationFlags -cp $proofClassPath marketstagger.AttachProof $root
-$helperAttachOutput | Write-Host
-if ($LASTEXITCODE -ne 0 -or -not ($helperAttachOutput -match 'through a helper process')) { throw 'runtime attach proof failed through the helper process' }
+foreach ($install in $testedInstalls) {
+    Write-Host "Runtime attach proof on $install"
+    $installJava = Join-Path $install 'jre\bin\java.exe'
+    $proofClassPath = "$modClasses;$testClasses;$(Get-GameClassPath $install)"
+    $selfAttachOutput = & $installJava @gameVerificationFlags '-Djdk.attach.allowAttachSelf=true' -cp $proofClassPath marketstagger.AttachProof $root
+    $selfAttachOutput | Write-Host
+    if ($LASTEXITCODE -eq 0 -and ($selfAttachOutput -match 'has no attach support')) { continue }
+    if ($LASTEXITCODE -ne 0 -or ($selfAttachOutput -match 'through a helper process')) { throw "runtime attach proof failed on $install when the game allows self-attach" }
+    $helperAttachOutput = & $installJava @gameVerificationFlags -cp $proofClassPath marketstagger.AttachProof $root
+    $helperAttachOutput | Write-Host
+    if ($LASTEXITCODE -ne 0 -or -not ($helperAttachOutput -match 'through a helper process')) { throw "runtime attach proof failed on $install through the helper process" }
+}
 
 Write-Host "Built $modJar and the runtime patcher in $agentFolder"

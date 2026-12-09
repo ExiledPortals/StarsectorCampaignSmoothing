@@ -1,0 +1,20 @@
+# Market Stagger Changelog
+
+Version 0.1.1 (2026-12-09)
+
+Save compatible.
+
+- Markets in the star system you're in update every tick again, as in vanilla. Only markets elsewhere are staggered.
+- Turns itself off when StarsectorPrepatcher is running, since Prepatcher already spreads out market updates.
+- Uncolonised planets outside your star system are now staggered too. This attaches a small patcher to the running game and works with both the vanilla and Fast Rendering launchers.
+- When fast-forwarding, including with SpeedUp, the campaign now runs fewer, longer updates per frame instead of repeating every update at its normal length. At 4x and 60 FPS that is two updates per frame instead of four. Each update covers at most about 1/30 of a second, as at 30 FPS.
+- New marketStaggerFastForwardMaxStepSeconds setting in data\config\settings.json sets that limit, up to 1/30 of a second; 0 turns it off.
+- New marketStaggerPatchPlanetMarkets setting in data\config\settings.json switches the planet stagger off.
+
+Version 0.1.0 (2026-12-05)
+
+Save compatible.
+
+- Updates each market once every 8 campaign ticks instead of every tick, handing it all the time that passed, so the per-frame market work is spread evenly across frames.
+- Market timers such as construction, upgrades, temporary price and supply effects, and income after a stability change can finish up to about 12 in-game minutes later than usual.
+- Turns itself off, and says so in starsector.log, if another mod replaces the economy's market update.

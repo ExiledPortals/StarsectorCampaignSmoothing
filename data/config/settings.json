@@ -1,4 +1,5 @@
 {
 	"marketStaggerTicksPerCycle":8,
-	"marketStaggerPatchPlanetMarkets":true
+	"marketStaggerPatchPlanetMarkets":true,
+	"marketStaggerFastForwardMaxStepSeconds":0.0333
 }
