@@ -4,7 +4,7 @@
   "author": "Portals",
   "utility": true,
   "version": {"major":0, "minor":1, "patch":1},
-  "description": "Prototype: advances each market once every few campaign ticks instead of every tick, to cut the campaign's per-frame cost.",
+  "description": "Prototype: smooths the campaign map. Markets outside your star system update every few ticks instead of every tick. While fast-forwarding, the mod tracks how long recent frames take and keeps a running average over the last few seconds. From that average it picks how many campaign updates to run per frame, so each covers about 1/30 of a second. The count only changes when the frame rate stays higher or lower for a few seconds, and a single slow frame gets an extra update instead of a long step.",
   "gameVersion": "0.98.5a",
   "jars": ["jars/CampaignSmoothing.jar"],
   "modPlugin": "campaignsmoothing.CampaignSmoothingModPlugin"
