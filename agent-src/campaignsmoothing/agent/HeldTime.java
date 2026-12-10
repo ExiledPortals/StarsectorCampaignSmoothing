@@ -8,6 +8,7 @@ final class HeldTime {
     static final int NOT_HELD = -1;
     private static final int FIRST_CAPACITY = 1024;
     private static final long NEVER = Long.MIN_VALUE;
+    static final long STEPS_HELD_TIME_WAITS_FOR_ITS_OBJECT = 600;
 
     private Records records = new Records(FIRST_CAPACITY);
     private Records spare = new Records(FIRST_CAPACITY);
@@ -23,7 +24,7 @@ final class HeldTime {
     int add(Object holder, int identity) {
         if (records.count + 1 > records.capacity() / 2) {
             Records grown = new Records(records.capacity() * 2);
-            records.copyKeptInto(grown, NEVER);
+            records.copyKeptInto(grown, NEVER, NEVER);
             records = grown;
             spare = new Records(grown.capacity());
         }
@@ -62,7 +63,7 @@ final class HeldTime {
     }
 
     void dropUnused(long step) {
-        records.copyKeptInto(spare, step - 1);
+        records.copyKeptInto(spare, step - 1, step - STEPS_HELD_TIME_WAITS_FOR_ITS_OBJECT);
         Records emptied = records;
         emptied.clear();
         records = spare;
@@ -123,11 +124,11 @@ final class HeldTime {
             return index;
         }
 
-        void copyKeptInto(Records target, long oldestStepKept) {
+        void copyKeptInto(Records target, long oldestStepKept, long oldestStepKeptWhileHoldingTime) {
             for (int index = 0; index < holders.length; index++) {
                 WeakReference<?> holder = holders[index];
-                if (holder != null && holder.get() != null
-                        && (held[index] != 0f || lastSeenStep[index] >= oldestStepKept)) {
+                if (holder != null && holder.get() != null && (lastSeenStep[index] >= oldestStepKept
+                        || (held[index] != 0f && lastSeenStep[index] >= oldestStepKeptWhileHoldingTime))) {
                     target.insert(identities[index], holder, held[index], lastSeenStep[index],
                             everyStepUpdateStep[index]);
                 }

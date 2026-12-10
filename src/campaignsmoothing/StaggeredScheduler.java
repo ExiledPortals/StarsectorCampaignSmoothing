@@ -63,6 +63,17 @@ public final class StaggeredScheduler<T> {
         tick++;
     }
 
+    public void handOverHeldTime(List<T> items) {
+        for (T item : items) {
+            Slot slot = slotsByItem.get(item);
+            if (slot != null && slot.pendingAmount > 0f) {
+                float heldAmount = slot.pendingAmount;
+                slot.pendingAmount = 0f;
+                advancer.advance(item, heldAmount);
+            }
+        }
+    }
+
     float pendingAmountFor(T item) {
         Slot slot = slotsByItem.get(item);
         return slot == null ? 0f : slot.pendingAmount;

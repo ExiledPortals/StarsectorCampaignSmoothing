@@ -46,6 +46,7 @@ public final class StaggeredSchedulerTest {
         marketsInPlayerLocationAdvanceEveryTick();
         enteringPlayerLocationHandsOverHeldTime();
         leavingPlayerLocationResumesStagger();
+        handingOverHeldTimeGivesEveryMarketItsTimeOnce();
         Checks.finish("scheduler");
     }
 
@@ -171,6 +172,31 @@ public final class StaggeredSchedulerTest {
         check(Math.abs(recorder.advancedAmount.get(arriving) - 0.06f) < 1e-6,
                 "arriving market gets the held time plus this tick, was " + recorder.advancedAmount.get(arriving));
         check(scheduler.pendingAmountFor(arriving) == 0f, "arriving market holds no time");
+    }
+
+    private static void handingOverHeldTimeGivesEveryMarketItsTimeOnce() {
+        List<Market> markets = markets(8);
+        Recorder recorder = new Recorder();
+        StaggeredScheduler<Market> scheduler = new StaggeredScheduler<>(8, recorder);
+        for (int tick = 0; tick < 13; tick++) {
+            scheduler.advance(markets, 0.01f);
+        }
+        recorder.calledThisTick.clear();
+        scheduler.handOverHeldTime(markets);
+        for (Market market : markets) {
+            check(Math.abs(recorder.advancedAmount.get(market) - 0.13f) < 1e-5,
+                    market + " has all 13 ticks after the hand-over, was " + recorder.advancedAmount.get(market));
+            check(scheduler.pendingAmountFor(market) == 0f, market + " holds no time after the hand-over");
+        }
+        check(recorder.calledThisTick.size() == 7, "only markets holding time advance, was "
+                + recorder.calledThisTick.size());
+        for (int tick = 0; tick < 19; tick++) {
+            scheduler.advance(markets, 0.01f);
+        }
+        for (Market market : markets) {
+            float received = recorder.advancedAmount.get(market) + scheduler.pendingAmountFor(market);
+            check(Math.abs(received - 0.32f) < 1e-5, market + " keeps receiving each tick once, was " + received);
+        }
     }
 
     private static void leavingPlayerLocationResumesStagger() {

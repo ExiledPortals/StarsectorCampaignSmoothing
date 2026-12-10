@@ -1,5 +1,13 @@
 # Campaign Smoothing Changelog
 
+Version 0.3.1 (2026-12-10)
+
+Save compatible.
+
+- Markets outside your star system now receive the time they were holding before every save, so loading a save no longer loses up to 8 ticks of their time.
+- A setting missing from data\config\settings.json now uses its default instead of stopping the game from starting.
+- In hyperspace, time held for an object that has left the game is now dropped after about 600 updates, instead of slowing every later update of jump points, gravity wells and asteroids slightly until the next load.
+
 Version 0.3.0 (2026-12-10)
 
 Save compatible.

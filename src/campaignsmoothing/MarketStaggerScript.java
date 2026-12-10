@@ -47,6 +47,13 @@ final class MarketStaggerScript implements EveryFrameScript {
         }
     }
 
+    void handOverHeldTime() {
+        EconomyAPI economy = Global.getSector().getEconomy();
+        if (vanillaMarketAdvance.controls(economy)) {
+            scheduler.handOverHeldTime(economy.getMarketsCopy());
+        }
+    }
+
     private static LocationAPI locationOf(MarketAPI market) {
         LocationAPI location = market.getContainingLocation();
         if (location != null) {

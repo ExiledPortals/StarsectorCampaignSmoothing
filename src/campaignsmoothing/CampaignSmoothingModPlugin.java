@@ -20,10 +20,16 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     private static final String DISTANT_FLEETS_SETTING = "campaignSmoothingDistantFleets";
     private static final String COMM_RELAY_CACHE_SETTING = "campaignSmoothingCacheCommRelay";
     private static final String FAST_HOVER_CHECK_SETTING = "campaignSmoothingFastHoverCheck";
+    private static final int DEFAULT_TICKS_PER_CYCLE = 8;
+    private static final float DEFAULT_FAST_FORWARD_MAX_STEP = 0.0333f;
+    private static final float DEFAULT_FAST_FORWARD_MAX_SPEED_LOSS = 0.05f;
+    private static final int DEFAULT_DISTANT_STEPS = 8;
+    private static final float DEFAULT_DISTANT_RANGE = 5000f;
 
     private boolean standingDown;
     private VanillaMarketAdvance vanillaMarketAdvance;
     private PlanetMarketHookAccess planetMarketHook;
+    private MarketStaggerScript marketStaggerScript;
 
     @Override
     public void onApplicationLoad() {
@@ -39,11 +45,11 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
             return;
         }
         int ticksPerCycle = ticksPerCycle();
-        boolean patchPlanetMarkets = ticksPerCycle > 1 && Global.getSettings().getBoolean(PATCH_PLANET_MARKETS_SETTING);
-        float fastForwardMaxStep = Global.getSettings().getFloat(FAST_FORWARD_MAX_STEP_SETTING);
-        int distantStepsPerUpdate = Global.getSettings().getInt(DISTANT_STEPS_SETTING);
-        boolean cacheCommRelay = Global.getSettings().getBoolean(COMM_RELAY_CACHE_SETTING);
-        boolean fastHoverCheck = Global.getSettings().getBoolean(FAST_HOVER_CHECK_SETTING);
+        boolean patchPlanetMarkets = ticksPerCycle > 1 && ModSettings.booleanOr(PATCH_PLANET_MARKETS_SETTING, true);
+        float fastForwardMaxStep = ModSettings.floatOr(FAST_FORWARD_MAX_STEP_SETTING, DEFAULT_FAST_FORWARD_MAX_STEP);
+        int distantStepsPerUpdate = ModSettings.intOr(DISTANT_STEPS_SETTING, DEFAULT_DISTANT_STEPS);
+        boolean cacheCommRelay = ModSettings.booleanOr(COMM_RELAY_CACHE_SETTING, true);
+        boolean fastHoverCheck = ModSettings.booleanOr(FAST_HOVER_CHECK_SETTING, true);
         if (!patchPlanetMarkets && fastForwardMaxStep <= 0f && distantStepsPerUpdate <= 1 && !cacheCommRelay
                 && !fastHoverCheck) {
             return;
@@ -59,14 +65,15 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         if (fastForwardMaxStep > 0f) {
             System.setProperty(RuntimePatcher.FAST_FORWARD_MAX_STEP_PROPERTY, Float.toString(fastForwardMaxStep));
             System.setProperty(RuntimePatcher.FAST_FORWARD_MAX_SPEED_LOSS_PROPERTY,
-                    Float.toString(Global.getSettings().getFloat(FAST_FORWARD_MAX_SPEED_LOSS_SETTING)));
+                    Float.toString(
+                    ModSettings.floatOr(FAST_FORWARD_MAX_SPEED_LOSS_SETTING, DEFAULT_FAST_FORWARD_MAX_SPEED_LOSS)));
         }
         if (distantStepsPerUpdate > 1) {
             System.setProperty(RuntimePatcher.DISTANT_ENTITY_STEPS_PROPERTY, Integer.toString(distantStepsPerUpdate));
             System.setProperty(RuntimePatcher.DISTANT_ENTITY_RANGE_PROPERTY,
-                    Float.toString(Global.getSettings().getFloat(DISTANT_RANGE_SETTING)));
+                    Float.toString(ModSettings.floatOr(DISTANT_RANGE_SETTING, DEFAULT_DISTANT_RANGE)));
             System.setProperty(RuntimePatcher.DISTANT_ENTITY_FLEETS_PROPERTY,
-                    Boolean.toString(Global.getSettings().getBoolean(DISTANT_FLEETS_SETTING)));
+                    Boolean.toString(ModSettings.booleanOr(DISTANT_FLEETS_SETTING, true)));
         }
         if (cacheCommRelay) {
             System.setProperty(RuntimePatcher.COMM_RELAY_CACHE_PROPERTY, "true");
@@ -82,6 +89,7 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     @Override
     public void onGameLoad(boolean newGame) {
         vanillaMarketAdvance = null;
+        marketStaggerScript = null;
         if (planetMarketHook != null) {
             planetMarketHook.forgetHeldTime();
         }
@@ -106,9 +114,9 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
             return;
         }
         vanillaMarketAdvance.setSkipped(economy, true);
-        if (!sector.hasTransientScript(MarketStaggerScript.class)) {
-            sector.addTransientScript(new MarketStaggerScript(vanillaMarketAdvance, ticksPerCycle));
-        }
+        sector.removeTransientScriptsOfClass(MarketStaggerScript.class);
+        marketStaggerScript = new MarketStaggerScript(vanillaMarketAdvance, ticksPerCycle);
+        sector.addTransientScript(marketStaggerScript);
         LOG.info("Campaign Smoothing on: each market advances once every " + ticksPerCycle + " campaign ticks");
     }
 
@@ -116,6 +124,9 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     public void beforeGameSave() {
         if (planetMarketHook != null) {
             planetMarketHook.advanceHeldTime();
+        }
+        if (marketStaggerScript != null) {
+            marketStaggerScript.handOverHeldTime();
         }
         if (vanillaMarketAdvance != null) {
             vanillaMarketAdvance.setSkipped(Global.getSector().getEconomy(), false);
@@ -142,6 +153,6 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     }
 
     private static int ticksPerCycle() {
-        return Global.getSettings().getInt(TICKS_PER_CYCLE_SETTING);
+        return ModSettings.intOr(TICKS_PER_CYCLE_SETTING, DEFAULT_TICKS_PER_CYCLE);
     }
 }

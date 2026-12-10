@@ -213,6 +213,7 @@ public final class DistantEntityHookTest {
         fleetsWhoseAiIsSwitchedOffGetNoAiTimeForThoseSteps();
         objectsSharingAnIdentityHoldTheirOwnTime();
         heldTimeSurvivesTheTableGrowing();
+        heldTimeOfObjectsThatLeftTheGameIsDropped();
         aReplacedFleetAiGetsNoTimeHeldForTheOldOne();
         heldTimeFollowsObjectsWhenTheLoopChanges();
         asteroidsMovedIntoAStarSystemGetTheTimeTheyHeld();
@@ -825,6 +826,26 @@ public final class DistantEntityHookTest {
         }
         check(wrong == 0, "every held time survives the table growing and dropping unused records, "
                 + wrong + " were lost");
+    }
+
+    private static void heldTimeOfObjectsThatLeftTheGameIsDropped() {
+        HeldTime heldTime = new HeldTime();
+        Object gone = new Object();
+        Object returning = new Object();
+        heldTime.hold(heldTime.add(gone, 1), 1f, 0);
+        heldTime.hold(heldTime.add(returning, 2), 1f, 0);
+        long lastStep = HeldTime.STEPS_HELD_TIME_WAITS_FOR_ITS_OBJECT;
+        for (long step = 8; step < lastStep; step += 8) {
+            heldTime.dropUnused(step);
+        }
+        check(heldTime.find(gone, 1) != HeldTime.NOT_HELD && heldTime.isHoldingTime(),
+                "an object away from hyperspace keeps its held time while it may still be advanced elsewhere");
+        heldTime.hold(heldTime.find(returning, 2), 1f, lastStep);
+        heldTime.dropUnused(lastStep + 8);
+        int returningRecord = heldTime.find(returning, 2);
+        check(heldTime.find(gone, 1) == HeldTime.NOT_HELD && returningRecord != HeldTime.NOT_HELD
+                        && heldTime.release(returningRecord) == 2f && !heldTime.isHoldingTime(),
+                "held time of an object unseen for " + lastStep + " steps is dropped, and only that object's");
     }
 
     private static void anotherSaveStartsWithNoHeldTime() {
