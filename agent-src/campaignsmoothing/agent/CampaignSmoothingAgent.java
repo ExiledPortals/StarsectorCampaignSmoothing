@@ -22,7 +22,6 @@ public final class CampaignSmoothingAgent {
     private static final String DISTANT_ENTITY_TARGET_CLASS = "com.fs.starfarer.campaign.BaseLocation";
     private static final String FLEET_UPDATE_PATCH_CLASS = "campaignsmoothing.patcher.FleetUpdatePatch";
     private static final String FLEET_UPDATE_TARGET_CLASS = "com.fs.starfarer.campaign.fleet.CampaignFleet";
-    private static final String HULL_MOD_UPDATE_PATCH_CLASS = "campaignsmoothing.patcher.HullModUpdatePatch";
     private static final String COMM_RELAY_PATCH_CLASS = "campaignsmoothing.patcher.CommRelayPatch";
     private static final String COMM_RELAY_TARGET_CLASS = "com.fs.starfarer.campaign.comms.v2.IntelManager";
     private static final String HOVER_CHECK_PATCH_CLASS = "campaignsmoothing.patcher.HoverCheckPatch";
@@ -67,10 +66,6 @@ public final class CampaignSmoothingAgent {
                 install(patcherLoader, FLEET_UPDATE_PATCH_CLASS, instrumentation);
                 targetClasses.add(FLEET_UPDATE_TARGET_CLASS);
             }
-        }
-        if (Boolean.getBoolean(HullModUpdateHook.SKIP_EMPTY_UPDATES_PROPERTY)) {
-            install(patcherLoader, HULL_MOD_UPDATE_PATCH_CLASS, instrumentation);
-            targetClasses.add(FLEET_UPDATE_TARGET_CLASS);
         }
         if (Boolean.getBoolean(CommRelayHook.CACHE_PROPERTY)) {
             install(patcherLoader, COMM_RELAY_PATCH_CLASS, instrumentation);

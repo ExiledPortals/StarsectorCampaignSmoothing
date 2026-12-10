@@ -101,7 +101,6 @@ Invoke-Tool "$jdk\java.exe" @('-Dcampaignsmoothing.fastForward.maxStepSeconds=0.
 Invoke-Tool "$jdk\java.exe" @('-Dcampaignsmoothing.distantEntities.stepsPerUpdate=4', '-Dcampaignsmoothing.distantEntities.nearRange=1000.0', '-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.DistantEntityHookTest') 'distant entity hook checks failed'
 Invoke-Tool "$jdk\java.exe" @('-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.CommRelayHookTest') 'comm relay hook checks failed'
 Invoke-Tool "$jdk\java.exe" @('-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.HoverCheckHookTest') 'hover check hook checks failed'
-Invoke-Tool "$jdk\java.exe" @('-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.HullModUpdateHookTest') 'hull mod update hook checks failed'
 
 for ($installIndex = 1; $installIndex -lt $testedInstalls.Count; $installIndex++) {
     Invoke-Javac (Get-GameClassPath $testedInstalls[$installIndex]) (Join-Path $build "compat-classes\$installIndex") @('src', 'agent-src')
@@ -114,7 +113,6 @@ Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClass
 Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.CommRelayPatchTest') + $patchedGameJars) 'comm relay patch checks failed'
 Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.FleetUpdatePatchTest') + $patchedGameJars) 'fleet update patch checks failed'
 Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.HoverCheckPatchTest') + $patchedGameJars) 'hover check patch checks failed'
-Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.HullModUpdatePatchTest') + $patchedGameJars) 'hull mod update patch checks failed'
 
 $gameVerificationFlags = @('-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerificationLocal', '-XX:-BytecodeVerificationRemote')
 foreach ($install in $testedInstalls) {

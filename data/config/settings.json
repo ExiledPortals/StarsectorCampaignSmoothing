@@ -7,6 +7,5 @@
 	"campaignSmoothingDistantRange":5000,
 	"campaignSmoothingDistantFleets":true,
 	"campaignSmoothingCacheCommRelay":true,
-	"campaignSmoothingFastHoverCheck":true,
-	"campaignSmoothingSkipEmptyHullModUpdates":true
+	"campaignSmoothingFastHoverCheck":true
 }

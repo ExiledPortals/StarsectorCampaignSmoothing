@@ -57,11 +57,13 @@ public final class DistantEntityPatchTest {
             return;
         }
         check(DistantEntityPatch.statusFor(DistantEntityPatch.findPatchSites(original))
-                        .equals("patched BaseLocation.advance and advanceEvenIfPaused"),
-                gameJar + ": both entity loops are found");
+                        .equals("patched BaseLocation.advance and advanceEvenIfPaused, map markers included"),
+                gameJar + ": both entity loops and the map marker loop are found");
         Map<String, Integer> after = countCalls(patched);
         check(after.getOrDefault("beginBookkeepingStep", 0) == 1, gameJar + ": the bookkeeping step is announced once");
         check(after.getOrDefault("skipsBookkeeping", 0) == 1, gameJar + ": one entity loop asks whether to skip bookkeeping");
+        check(after.getOrDefault("skipsIndicatorUpdate", 0) == 1,
+                gameJar + ": one entity loop asks whether to skip the map marker update");
     }
 
     private static void skippedEntitiesGoToTheirLoopsNextEntity(String gameJar, byte[] original) {
@@ -70,13 +72,19 @@ public final class DistantEntityPatchTest {
             return;
         }
         Map<String, List<Step>> methods = recordLoopMethods(patched);
-        checkSkip(gameJar, methods.get(DistantEntityPatch.ENTITY_LOOP_METHOD), "skipsEntityStep", "isExpired", 0);
+        checkSkip(gameJar, methods.get(DistantEntityPatch.ENTITY_LOOP_METHOD), "skipsEntityStep", "isExpired", 0,
+                "setContainingLocation");
         checkSkip(gameJar, methods.get(DistantEntityPatch.BOOKKEEPING_LOOP_METHOD), "skipsBookkeeping",
-                "setContainingLocation", 1);
+                "setContainingLocation", 1, "setContainingLocation");
+        checkSkip(gameJar, methods.get(DistantEntityPatch.BOOKKEEPING_LOOP_METHOD), "skipsIndicatorUpdate",
+                "getIndicator", 0, "getIndicator");
+        List<Step> bookkeeping = methods.get(DistantEntityPatch.BOOKKEEPING_LOOP_METHOD);
+        check(indexOfHookCall(bookkeeping, "skipsIndicatorUpdate") < indexOfHookCall(bookkeeping, "skipsBookkeeping"),
+                gameJar + ": the map markers are asked about before the bookkeeping, in the loop that runs first");
     }
 
     private static void checkSkip(String gameJar, List<Step> steps, String skipHook, String entityCall,
-                                  int entityCallArguments) {
+                                  int entityCallArguments, String guardedCall) {
         int hookCall = indexOfHookCall(steps, skipHook);
         check(hookCall >= 0, gameJar + ": " + skipHook + " is called");
         if (hookCall < 0) {
@@ -95,8 +103,8 @@ public final class DistantEntityPatchTest {
         int receiver = entityVariableBefore(steps, hookCall);
         check(receiver >= 0 && isReceiverOf(steps, hookCall, entityCall, entityCallArguments, receiver), gameJar + ": "
                 + skipHook + " is asked about the same entity the loop calls " + entityCall + " on");
-        check("setContainingLocation".equals(nextCallName(steps, hookCall)),
-                gameJar + ": " + skipHook + " comes before the entity's bookkeeping");
+        check(guardedCall.equals(nextCallName(steps, hookCall)),
+                gameJar + ": " + skipHook + " comes right before the entity's " + guardedCall);
     }
 
     private static void leavesAnAlreadyPatchedClassAlone(String gameJar, byte[] original) {

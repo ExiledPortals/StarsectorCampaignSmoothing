@@ -1,5 +1,13 @@
 # Campaign Smoothing Changelog
 
+Version 0.3.4 (2026-12-11)
+
+Save compatible.
+
+- Jump points, gravity wells and asteroids more than 5000 units away in hyperspace and off screen now also update their map markers once every 8 frames.
+- Finding out which hyperspace objects are far away is faster: a distant object reuses its last distance check while your fleet couldn't have come close enough, and is checked again at least every 8 frames.
+- Removed the hull mod update skip added in 0.3.3, along with its campaignSmoothingSkipEmptyHullModUpdates setting, as it cost more time than it saved.
+
 Version 0.3.3 (2026-12-11)
 
 Save compatible.

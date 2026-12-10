@@ -49,6 +49,10 @@ public final class DistantEntityHook {
         }
     };
 
+    private static final int RECENT_TYPES_REMEMBERED = 8;
+    private static final Class<?>[] RECENT_TYPES = new Class<?>[RECENT_TYPES_REMEMBERED];
+    private static final boolean[] RECENT_TYPES_STAGGERED = new boolean[RECENT_TYPES_REMEMBERED];
+    private static int nextRecentType;
     private static boolean staggering;
     private static boolean handingOverHeldTime;
     private static boolean skippingBookkeeping;
@@ -59,6 +63,7 @@ public final class DistantEntityHook {
     private static SectorEntityToken steppedEntity;
     private static float entityAmount;
     private static SectorEntityToken advancingEntity;
+    private static boolean indicatorsRecorded;
 
     private DistantEntityHook() {
     }
@@ -96,40 +101,58 @@ public final class DistantEntityHook {
 
     public static void beginBookkeepingStep(LocationAPI location) {
         skippingBookkeeping = false;
+        indicatorsRecorded = false;
         SectorAPI sector = hyperspaceSector(location);
         if (sector == null) {
             return;
         }
         skippingBookkeeping = !sector.isPaused() && staggersIn(location, sector);
         if (skippingBookkeeping) {
-            DISTANCE_CHECKS.startRecording();
+            DISTANCE_CHECKS.startRecording(playerX, playerY);
         } else {
             DISTANCE_CHECKS.discard();
         }
     }
 
-    public static boolean skipsBookkeeping(SectorEntityToken entity) {
-        if (!skippingBookkeeping || !STAGGERED_TYPE.get(entity.getClass())) {
+    public static boolean skipsIndicatorUpdate(SectorEntityToken entity) {
+        if (!skippingBookkeeping) {
             return false;
         }
-        boolean far = isFar(entity);
-        DISTANCE_CHECKS.remember(System.identityHashCode(entity), far);
-        return far;
+        indicatorsRecorded = true;
+        int position = DISTANCE_CHECKS.record(entity, nearRange);
+        return DISTANCE_CHECKS.farAt(position) && !WINDOW.isDue(DISTANCE_CHECKS.identityAt(position));
+    }
+
+    public static boolean skipsBookkeeping(SectorEntityToken entity) {
+        if (!skippingBookkeeping) {
+            return false;
+        }
+        if (!indicatorsRecorded) {
+            return DISTANCE_CHECKS.farAt(DISTANCE_CHECKS.record(entity, nearRange));
+        }
+        int position = DISTANCE_CHECKS.recallInBookkeeping(entity);
+        return position >= 0 ? DISTANCE_CHECKS.farAt(position) : isStaggeredType(entity) && isFar(entity);
     }
 
     public static boolean skipsEntityStep(SectorEntityToken entity, float amount) {
         steppedEntity = entity;
-        if ((!staggering && !handingOverHeldTime) || !STAGGERED_TYPE.get(entity.getClass())) {
+        if (!staggering) {
+            if (!handingOverHeldTime || !isStaggeredType(entity)) {
+                entityAmount = amount;
+                return false;
+            }
+            entityAmount = withHeldTime(entity, System.identityHashCode(entity), amount, ENTITY_TIME);
+            return false;
+        }
+        int recorded = DISTANCE_CHECKS.recall(entity);
+        if (recorded >= 0 ? !DISTANCE_CHECKS.staggeredAt(recorded) : !isStaggeredType(entity)) {
             entityAmount = amount;
             return false;
         }
-        int identity = System.identityHashCode(entity);
-        if (!staggering) {
-            entityAmount = withHeldTime(entity, identity, amount, ENTITY_TIME);
-            return false;
-        }
+        int identity = recorded >= 0 ? DISTANCE_CHECKS.identityAt(recorded) : System.identityHashCode(entity);
+        boolean far = recorded >= 0 ? DISTANCE_CHECKS.farAt(recorded) : isFar(entity);
         int position = ENTITY_TIME_IN_LOOP_ORDER.visit(entity, identity);
-        if (isFarThisStep(entity, identity) && !WINDOW.isDue(identity)) {
+        if (far && !WINDOW.isDue(identity)) {
             ENTITY_TIME_IN_LOOP_ORDER.hold(position, amount);
             steppedEntity = null;
             entityAmount = SKIPPED;
@@ -313,9 +336,18 @@ public final class DistantEntityHook {
         return Float.isFinite(reach) ? reach : 0f;
     }
 
-    private static boolean isFarThisStep(SectorEntityToken entity, int identity) {
-        Boolean recalledFar = DISTANCE_CHECKS.recall(identity);
-        return recalledFar != null ? recalledFar : isFar(entity);
+    static boolean isStaggeredType(SectorEntityToken entity) {
+        Class<?> type = entity.getClass();
+        for (int recent = 0; recent < RECENT_TYPES_REMEMBERED; recent++) {
+            if (RECENT_TYPES[recent] == type) {
+                return RECENT_TYPES_STAGGERED[recent];
+            }
+        }
+        boolean staggeredType = STAGGERED_TYPE.get(type);
+        RECENT_TYPES[nextRecentType] = type;
+        RECENT_TYPES_STAGGERED[nextRecentType] = staggeredType;
+        nextRecentType = (nextRecentType + 1) % RECENT_TYPES_REMEMBERED;
+        return staggeredType;
     }
 
     private static boolean isFar(SectorEntityToken entity) {

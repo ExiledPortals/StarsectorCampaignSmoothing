@@ -25,6 +25,7 @@ public final class DistantEntityPatch extends GamePatch {
     private static final MethodCall GET_ORBIT = MethodCall.onInterface(ENTITY_INTERFACE, "getOrbit",
             "()L" + ORBIT_INTERFACE + ";");
     private static final String SET_CONTAINING_LOCATION = "setContainingLocation";
+    private static final String GET_INDICATOR = "getIndicator";
     private static final MethodCall BEGIN_STEP_HOOK = MethodCall.staticMethod(HOOK_CLASS, "beginLocationStep",
             "(" + LOCATION_API + "F)V");
     private static final MethodCall SKIP_STEP_HOOK = MethodCall.staticMethod(HOOK_CLASS, "skipsEntityStep",
@@ -37,6 +38,8 @@ public final class DistantEntityPatch extends GamePatch {
             "beginBookkeepingStep", "(" + LOCATION_API + ")V");
     private static final MethodCall SKIP_BOOKKEEPING_HOOK = MethodCall.staticMethod(HOOK_CLASS, "skipsBookkeeping",
             "(" + ENTITY_API + ")Z");
+    private static final MethodCall SKIP_INDICATOR_HOOK = MethodCall.staticMethod(HOOK_CLASS,
+            "skipsIndicatorUpdate", "(" + ENTITY_API + ")Z");
     private static final int NO_LOOP = -1;
     private static final int AMOUNT_SLOT = 1;
 
@@ -62,7 +65,11 @@ public final class DistantEntityPatch extends GamePatch {
             return "patched BaseLocation.advance; left advanceEvenIfPaused alone, as it doesn't have the vanilla"
                     + " entity loop";
         }
-        return "patched BaseLocation.advance and advanceEvenIfPaused";
+        if (sites.indicatorLoopNumber == NO_LOOP) {
+            return "patched BaseLocation.advance and advanceEvenIfPaused; left the map marker loop alone, as"
+                    + " advanceEvenIfPaused doesn't have the vanilla one";
+        }
+        return "patched BaseLocation.advance and advanceEvenIfPaused, map markers included";
     }
 
     static byte[] patch(byte[] classBytes) {
@@ -78,7 +85,7 @@ public final class DistantEntityPatch extends GamePatch {
                 return new EntityLoopRedirect(method);
             }
             if ((name + descriptor).equals(sites.bookkeepingLoopMethod)) {
-                return new BookkeepingLoopSkip(method, sites.bookkeepingLoopNumber);
+                return new BookkeepingLoopSkip(method, sites.bookkeepingLoopNumber, sites.indicatorLoopNumber);
             }
             return method;
         });
@@ -89,12 +96,14 @@ public final class DistantEntityPatch extends GamePatch {
         String entityLoopMethod;
         String bookkeepingLoopMethod;
         int bookkeepingLoopNumber = NO_LOOP;
+        int indicatorLoopNumber = NO_LOOP;
     }
 
     static PatchSites findPatchSites(byte[] classBytes) {
         List<String> entityLoopMethods = new ArrayList<>();
         List<String> bookkeepingLoopMethods = new ArrayList<>();
         List<Integer> bookkeepingLoopNumbers = new ArrayList<>();
+        List<Integer> indicatorLoopNumbers = new ArrayList<>();
         PatchSites sites = new PatchSites();
         ClassPatching.scan(classBytes, (name, descriptor) -> {
             if (!descriptor.startsWith("(F") || !descriptor.endsWith(")V")) {
@@ -112,13 +121,15 @@ public final class DistantEntityPatch extends GamePatch {
                 };
             }
             if (BOOKKEEPING_LOOP_METHOD.equals(name)) {
-                return new BookkeepingLoopSkip(null, NO_LOOP) {
+                return new BookkeepingLoopSkip(null, NO_LOOP, NO_LOOP) {
                     @Override
                     public void visitEnd() {
                         sites.alreadyPatched |= callsHook;
                         if (bookkeepingLoops.size() == 1) {
                             bookkeepingLoopMethods.add(name + descriptor);
                             bookkeepingLoopNumbers.add(bookkeepingLoops.get(0));
+                            indicatorLoopNumbers.add(indicatorLoops.size() == 1
+                                    && indicatorLoops.get(0) < bookkeepingLoops.get(0) ? indicatorLoops.get(0) : NO_LOOP);
                         }
                     }
                 };
@@ -132,6 +143,7 @@ public final class DistantEntityPatch extends GamePatch {
         if (bookkeepingLoopMethods.size() == 1) {
             sites.bookkeepingLoopMethod = bookkeepingLoopMethods.get(0);
             sites.bookkeepingLoopNumber = bookkeepingLoopNumbers.get(0);
+            sites.indicatorLoopNumber = indicatorLoopNumbers.get(0);
         }
         return sites;
     }
@@ -260,16 +272,19 @@ public final class DistantEntityPatch extends GamePatch {
         private enum LoopHead { LOOKING, NULL_BRANCH, NEXT_ENTITY_BRANCH, AT_ENTITY, BODY_START }
 
         final List<Integer> bookkeepingLoops = new ArrayList<>();
+        final List<Integer> indicatorLoops = new ArrayList<>();
         private final int loopToSkip;
+        private final int indicatorLoopToSkip;
         private LoopHead loopHead = LoopHead.LOOKING;
         private int loopNumber;
         private int entityVariable;
         private Label entityLabel;
         private Label nextEntityLabel;
 
-        BookkeepingLoopSkip(MethodVisitor target, int loopToSkip) {
+        BookkeepingLoopSkip(MethodVisitor target, int loopToSkip, int indicatorLoopToSkip) {
             super(target);
             this.loopToSkip = loopToSkip;
+            this.indicatorLoopToSkip = indicatorLoopToSkip;
         }
 
         @Override
@@ -286,9 +301,9 @@ public final class DistantEntityPatch extends GamePatch {
                 loopHead = LoopHead.LOOKING;
             } else if (loopHead == LoopHead.AT_ENTITY) {
                 loopHead = LoopHead.BODY_START;
-                if (loopNumber == loopToSkip) {
+                if (loopNumber == loopToSkip || loopNumber == indicatorLoopToSkip) {
                     emitVariable(Opcodes.ALOAD, entityVariable);
-                    emitCall(SKIP_BOOKKEEPING_HOOK);
+                    emitCall(loopNumber == loopToSkip ? SKIP_BOOKKEEPING_HOOK : SKIP_INDICATOR_HOOK);
                     emitJump(Opcodes.IFNE, nextEntityLabel);
                 }
             } else if (loopHead == LoopHead.BODY_START && isBranch(instruction.opcode)) {
@@ -328,6 +343,10 @@ public final class DistantEntityPatch extends GamePatch {
             if (loopHead == LoopHead.BODY_START && call.opcode == Opcodes.INVOKEINTERFACE
                     && ENTITY_INTERFACE.equals(call.owner) && SET_CONTAINING_LOCATION.equals(call.name)) {
                 bookkeepingLoops.add(loopNumber);
+            }
+            if (loopHead == LoopHead.BODY_START && call.opcode == Opcodes.INVOKEINTERFACE
+                    && ENTITY_INTERFACE.equals(call.owner) && GET_INDICATOR.equals(call.name)) {
+                indicatorLoops.add(loopNumber);
             }
             if (loopHead == LoopHead.BODY_START) {
                 loopHead = LoopHead.LOOKING;

@@ -220,8 +220,16 @@ public final class DistantEntityHookTest {
         nothingIsStaggeredDuringFastAdvance();
         distantStaggeredObjectsSkipTheirBookkeeping();
         theUpdateLoopReusesTheBookkeepingDistanceChecks();
+        distantObjectsUpdateTheirMapMarkersOnlyOnTheirTurn();
+        theBookkeepingReusesTheMapMarkerDistanceChecks();
         fleetsStartingOrStoppingToGoSlowGetTheirTimeOnce();
         distanceChecksStayRightWhenTheUpdateLoopSeesFewerObjects();
+        aDistantObjectIsCheckedAgainAsSoonAsThePlayerMovesTowardIt();
+        aDistantObjectIsCheckedAgainAsSoonAsTheViewZoomsOut();
+        aDistantObjectThatJumpsCloseIsFoundWithinAFewSteps();
+        anotherObjectInTheSameLoopPositionIsCheckedAgain();
+        distanceChecksDontKeepRemovedObjectsAlive();
+        distanceChecksFollowObjectsAddedAndRemovedAheadOfThem();
         skippedObjectsDontReadTheirPositionAgain();
         bookkeepingRunsWhilePaused();
         objectsOnScreenAreNeverStaggered();
@@ -609,14 +617,74 @@ public final class DistantEntityHookTest {
                 "distant fleet keeps its bookkeeping");
     }
 
+    private static void distantObjectsUpdateTheirMapMarkersOnlyOnTheirTurn() {
+        reset();
+        Entity far = farJumpPoint();
+        Entity near = new Entity(JumpPointAPI.class, NEAR_RANGE - 1f, 0f);
+        Entity fleet = new Entity(CampaignFleetAPI.class, FAR, 0f);
+        List<Entity> order = List.of(far, near, fleet);
+        int steps = STEPS_PER_UPDATE * 3;
+        int[] markerUpdates = new int[order.size()];
+        for (int step = 0; step < steps; step++) {
+            DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+            for (int index = 0; index < order.size(); index++) {
+                if (!DistantEntityHook.skipsIndicatorUpdate(order.get(index).token)) {
+                    markerUpdates[index]++;
+                }
+            }
+            for (Entity entity : order) {
+                DistantEntityHook.skipsBookkeeping(entity.token);
+            }
+            DistantEntityHook.beginLocationStep(HYPERSPACE, STEP);
+            for (Entity entity : order) {
+                entity.step(STEP);
+            }
+        }
+        check(markerUpdates[0] >= 2 && markerUpdates[0] <= 4,
+                "a distant jump point updates its map marker about once per " + STEPS_PER_UPDATE + " steps, got "
+                        + markerUpdates[0] + " over " + steps);
+        check(markerUpdates[1] == steps, "a nearby jump point updates its map marker every step");
+        check(markerUpdates[2] == steps, "a distant fleet updates its map marker every step");
+    }
+
+    private static void theBookkeepingReusesTheMapMarkerDistanceChecks() {
+        reset();
+        Entity far = farJumpPoint();
+        Entity near = new Entity(JumpPointAPI.class, NEAR_RANGE - 1f, 0f);
+        List<Entity> order = List.of(far, near);
+        int steps = STEPS_PER_UPDATE * 3;
+        int farBookkeepingSkips = 0;
+        int nearBookkeepingSkips = 0;
+        for (int step = 0; step < steps; step++) {
+            DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+            for (Entity entity : order) {
+                DistantEntityHook.skipsIndicatorUpdate(entity.token);
+            }
+            farBookkeepingSkips += DistantEntityHook.skipsBookkeeping(far.token) ? 1 : 0;
+            nearBookkeepingSkips += DistantEntityHook.skipsBookkeeping(near.token) ? 1 : 0;
+            DistantEntityHook.beginLocationStep(HYPERSPACE, STEP);
+            for (Entity entity : order) {
+                entity.step(STEP);
+            }
+        }
+        check(farBookkeepingSkips == steps, "a distant jump point skips its bookkeeping every step after its marker check");
+        check(nearBookkeepingSkips == 0, "a nearby jump point keeps its bookkeeping after its marker check");
+        check(far.locationReads <= mostDistanceReads(steps), "the marker, bookkeeping and update loops share one distance"
+                + " check, read " + far.locationReads + " times over " + steps + " steps");
+        check(far.advanceCalls >= 2 && far.advanceCalls <= 4, "a distant jump point is still staggered, advanced "
+                + far.advanceCalls + " times over " + steps + " steps");
+        check(near.advanceCalls == steps, "a nearby jump point still advances every step");
+    }
+
     private static void theUpdateLoopReusesTheBookkeepingDistanceChecks() {
         reset();
         Entity far = farJumpPoint();
         Entity near = new Entity(JumpPointAPI.class, NEAR_RANGE - 1f, 0f);
         int steps = STEPS_PER_UPDATE * 3;
         stepHyperspaceWithBookkeeping(List.of(far, near), List.of(far, near), steps);
-        check(far.locationReads == steps, "distant jump point's position is read once per step, got "
-                + far.locationReads + " reads over " + steps + " steps");
+        check(far.locationReads >= 1 && far.locationReads <= mostDistanceReads(steps),
+                "distant jump point's position is read at most once per " + DistanceChecks.RECHECK_EVERY
+                        + " steps, got " + far.locationReads + " reads over " + steps + " steps");
         check(far.advanceCalls == 3, "distant jump point is still staggered when the checks are reused");
         check(near.advanceCalls == steps, "nearby jump point still advances every step when the checks are reused");
     }
@@ -632,8 +700,110 @@ public final class DistantEntityHookTest {
         check(near.advanceCalls == steps, "nearby jump point after a missing object still advances every step");
         check(first.advanceCalls == 2 && last.advanceCalls == 2,
                 "distant jump points around a missing object are still staggered");
-        check(last.locationReads == steps, "the reuse picks up again after a missing object, got "
-                + last.locationReads + " reads over " + steps + " steps");
+        check(last.locationReads <= mostDistanceReads(steps),
+                "the reuse picks up again after a missing object, got " + last.locationReads + " reads over "
+                        + steps + " steps");
+    }
+
+    private static void aDistantObjectIsCheckedAgainAsSoonAsThePlayerMovesTowardIt() {
+        reset();
+        float start = NEAR_RANGE + DistanceChecks.DRIFT_ALLOWANCE + 2000f;
+        Entity jumpPoint = new Entity(JumpPointAPI.class, start, 0f);
+        boolean farWhileStill = true;
+        for (int step = 0; step < 3; step++) {
+            DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+            farWhileStill &= DistantEntityHook.skipsBookkeeping(jumpPoint.token);
+        }
+        PLAYER_POSITION.set(start - NEAR_RANGE + 100f, 0f);
+        DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+        check(farWhileStill && !DistantEntityHook.skipsBookkeeping(jumpPoint.token),
+                "a distant jump point counts as near on the step the player comes within range of it");
+    }
+
+    private static void aDistantObjectIsCheckedAgainAsSoonAsTheViewZoomsOut() {
+        reset();
+        Entity jumpPoint = new Entity(JumpPointAPI.class, NEAR_RANGE * 3.5f, 0f);
+        boolean farWhileZoomedIn = true;
+        for (int step = 0; step < 3; step++) {
+            DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+            farWhileZoomedIn &= DistantEntityHook.skipsBookkeeping(jumpPoint.token);
+        }
+        viewport = viewportOf(NEAR_RANGE * 6f, NEAR_RANGE * 2f);
+        DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+        check(farWhileZoomedIn && !DistantEntityHook.skipsBookkeeping(jumpPoint.token),
+                "a distant jump point counts as near on the step the view zooms out far enough to show it");
+    }
+
+    private static void aDistantObjectThatJumpsCloseIsFoundWithinAFewSteps() {
+        reset();
+        Entity jumpPoint = farJumpPoint();
+        for (int step = 0; step < 3; step++) {
+            DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+            DistantEntityHook.skipsBookkeeping(jumpPoint.token);
+        }
+        jumpPoint.entityLocation.set(0f, 0f);
+        int stepsUntilNear = 0;
+        boolean far = true;
+        while (far && stepsUntilNear < DistanceChecks.RECHECK_EVERY * 2) {
+            DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+            far = DistantEntityHook.skipsBookkeeping(jumpPoint.token);
+            stepsUntilNear++;
+        }
+        check(!far && stepsUntilNear <= DistanceChecks.RECHECK_EVERY,
+                "a distant jump point moved next to the player counts as near within " + DistanceChecks.RECHECK_EVERY
+                        + " steps, took " + stepsUntilNear);
+    }
+
+    private static void anotherObjectInTheSameLoopPositionIsCheckedAgain() {
+        reset();
+        Entity distant = farJumpPoint();
+        for (int step = 0; step < 3; step++) {
+            DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+            DistantEntityHook.skipsBookkeeping(distant.token);
+        }
+        Entity near = new Entity(JumpPointAPI.class, NEAR_RANGE - 1f, 0f);
+        DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+        check(!DistantEntityHook.skipsBookkeeping(near.token),
+                "a nearby jump point taking a distant one's place in the loop counts as near straight away");
+    }
+
+    private static void distanceChecksFollowObjectsAddedAndRemovedAheadOfThem() {
+        reset();
+        Entity distant = farJumpPoint();
+        int steps = DistanceChecks.RECHECK_EVERY * 3;
+        for (int step = 0; step < steps; step++) {
+            List<Entity> order = new ArrayList<>();
+            for (int added = 0; added < step % 5; added++) {
+                order.add(new Entity(CampaignFleetAPI.class, FAR, 0f));
+                order.add(farJumpPoint());
+            }
+            order.add(distant);
+            DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+            for (Entity entity : order) {
+                DistantEntityHook.skipsBookkeeping(entity.token);
+            }
+        }
+        check(distant.locationReads <= steps / 3,
+                "a distant jump point keeps its distance check while other objects come and go ahead of it, read "
+                        + distant.locationReads + " times over " + steps + " steps");
+    }
+
+    private static void distanceChecksDontKeepRemovedObjectsAlive() {
+        reset();
+        java.lang.ref.WeakReference<SectorEntityToken> removed = checkedOnceAndDropped();
+        for (int attempt = 0; attempt < 20 && removed.get() != null; attempt++) {
+            System.gc();
+        }
+        check(removed.get() == null, "a jump point removed from hyperspace isn't kept alive by the distance checks");
+    }
+
+    private static java.lang.ref.WeakReference<SectorEntityToken> checkedOnceAndDropped() {
+        Entity jumpPoint = farJumpPoint();
+        DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+        DistantEntityHook.skipsBookkeeping(jumpPoint.token);
+        DistantEntityHook.beginLocationStep(HYPERSPACE, STEP);
+        jumpPoint.step(STEP);
+        return new java.lang.ref.WeakReference<>(jumpPoint.token);
     }
 
     private static void skippedObjectsDontReadTheirPositionAgain() {
@@ -1051,6 +1221,10 @@ public final class DistantEntityHookTest {
 
     private static Entity farJumpPoint() {
         return new Entity(JumpPointAPI.class, FAR, 0f);
+    }
+
+    private static int mostDistanceReads(int steps) {
+        return 1 + (steps + DistanceChecks.RECHECK_EVERY - 1) / DistanceChecks.RECHECK_EVERY;
     }
 
     private static void reset() {
