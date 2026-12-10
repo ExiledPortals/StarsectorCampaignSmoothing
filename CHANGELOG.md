@@ -1,5 +1,13 @@
 # Campaign Smoothing Changelog
 
+Version 0.3.5 (2026-12-11)
+
+Save compatible.
+
+- Fixed a likely crash on Java 27 and 28 (Mikohime), which reject the patched game classes because of their obfuscated method names. Patched classes now look those methods up while the game runs, so the patches work on Java 17, 27 and 28.
+- If a patched class would still be rejected on a newer Java, that patch is now skipped and logged instead of stopping the game.
+- A game class the Java runtime refuses to patch no longer stops the other patches from being installed, and the game log now names it.
+
 Version 0.3.4 (2026-12-11)
 
 Save compatible.

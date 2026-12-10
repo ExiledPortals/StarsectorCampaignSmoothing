@@ -114,7 +114,7 @@ public final class HoverCheckPatchTest {
         return targets;
     }
 
-    private static String tooltipManagerClass(String gameJar) throws IOException {
+    static String tooltipManagerClass(String gameJar) throws IOException {
         String[] returnType = {null};
         new ClassReader(PatchTestKit.readClass(gameJar, CAMPAIGN_ENGINE)).accept(new ClassVisitor(Opcodes.ASM9) {
             @Override

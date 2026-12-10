@@ -21,12 +21,13 @@ final class ClassPatching {
 
     static byte[] rewrite(byte[] classBytes, int writerFlags, MethodRewriter rewriter) {
         ClassReader reader = new ClassReader(classBytes);
-        ClassWriter writer = new ClassWriter(reader, writerFlags);
+        ClassWriter writer = new ClassWriter(writerFlags);
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
             public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
                                              String[] exceptions) {
-                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                MethodVisitor method = new ObfuscatedNameRelinker(
+                        super.visitMethod(access, name, descriptor, signature, exceptions));
                 return rewriter.rewrite(name, descriptor, method);
             }
         }, 0);

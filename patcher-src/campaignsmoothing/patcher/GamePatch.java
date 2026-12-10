@@ -2,8 +2,11 @@ package campaignsmoothing.patcher;
 
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
+import java.util.List;
 
 abstract class GamePatch implements ClassFileTransformer {
+
+    private static final int NEWEST_LENIENT_JAVA = 17;
 
     static final class Outcome {
         final byte[] patchedBytes;
@@ -54,6 +57,13 @@ abstract class GamePatch implements ClassFileTransformer {
                 return null;
             }
             Outcome outcome = patchTarget(classBytes);
+            if (outcome.patchedBytes != null && Runtime.version().feature() > NEWEST_LENIENT_JAVA) {
+                List<String> illegalNames = ObfuscatedNameRelinker.illegalNames(outcome.patchedBytes);
+                if (!illegalNames.isEmpty()) {
+                    outcome = Outcome.skipped("Java " + Runtime.version().feature()
+                            + " would reject the patched class for its obfuscated names " + illegalNames);
+                }
+            }
             System.setProperty(statusProperty, outcome.status);
             return outcome.patchedBytes;
         } catch (RuntimeException failure) {

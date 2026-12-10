@@ -17,6 +17,7 @@ public final class AttachProof {
     private static final String DISTANT_ENTITY_HOOK_CLASS = "campaignsmoothing.agent.DistantEntityHook";
     private static final String COMM_RELAY_HOOK_CLASS = "campaignsmoothing.agent.CommRelayHook";
     private static final String HOVER_CHECK_HOOK_CLASS = "campaignsmoothing.agent.HoverCheckHook";
+    private static final String OBFUSCATED_NAME_LINKS_CLASS = "campaignsmoothing.agent.ObfuscatedNameLinks";
     private static final String FLEET_API = "Lcom/fs/starfarer/api/campaign/CampaignFleetAPI;";
     private static final String[][] FLEET_HOOKS = {
             {DISTANT_ENTITY_HOOK_CLASS, "beginFleetUpkeep", "(" + FLEET_API + "F)V"},
@@ -64,10 +65,11 @@ public final class AttachProof {
                 && status.contains("patched BaseLocation.advance and advanceEvenIfPaused")
                 && status.contains("patched CampaignFleet.advance")
                 && status.contains("patched IntelManager.isPlayerInRangeOfCommRelay")
-                && status.contains("patched the hover tooltip check");
+                && status.contains("patched the hover tooltip check")
+                && !status.contains("rejected");
         boolean hookVisibleToGame = isVisible(HOOK_CLASS, gameLoader) && isVisible(FAST_FORWARD_HOOK_CLASS, gameLoader)
                 && isVisible(DISTANT_ENTITY_HOOK_CLASS, gameLoader) && isVisible(COMM_RELAY_HOOK_CLASS, gameLoader)
-                && isVisible(HOVER_CHECK_HOOK_CLASS, gameLoader);
+                && isVisible(HOVER_CHECK_HOOK_CLASS, gameLoader) && isVisible(OBFUSCATED_NAME_LINKS_CLASS, gameLoader);
         System.out.println("hook visible to the game's class loader: " + hookVisibleToGame);
         boolean commRelayHooksCallable = commRelayHooksCallable(gameLoader);
         System.out.println("comm relay hooks callable as patched: " + commRelayHooksCallable);

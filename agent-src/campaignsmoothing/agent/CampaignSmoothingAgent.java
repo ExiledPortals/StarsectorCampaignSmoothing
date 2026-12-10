@@ -36,14 +36,15 @@ public final class CampaignSmoothingAgent {
             return;
         }
         try {
-            installPatches(Path.of(agentFolder), instrumentation);
-            System.setProperty(AGENT_LOADED_PROPERTY, "agent loaded");
+            List<String> rejected = installPatches(Path.of(agentFolder), instrumentation);
+            System.setProperty(AGENT_LOADED_PROPERTY, rejected.isEmpty() ? "agent loaded"
+                    : "agent loaded but the game's Java runtime rejected the patched " + String.join(", ", rejected));
         } catch (Exception | LinkageError installFailure) {
             System.setProperty(AGENT_LOADED_PROPERTY, "agent loaded but couldn't install its patches: " + installFailure);
         }
     }
 
-    private static void installPatches(Path agentFolder, Instrumentation instrumentation) throws Exception {
+    private static List<String> installPatches(Path agentFolder, Instrumentation instrumentation) throws Exception {
         URL[] patcherClassPath = {
                 agentFolder.resolve(PATCHER_JAR_NAME).toUri().toURL(),
                 agentFolder.resolve(ASM_JAR_NAME).toUri().toURL()
@@ -78,11 +79,17 @@ public final class CampaignSmoothingAgent {
                 targetClasses.add(tooltipClass);
             }
         }
+        List<String> rejected = new ArrayList<>();
         for (Class<?> loadedClass : instrumentation.getAllLoadedClasses()) {
             if (targetClasses.contains(loadedClass.getName())) {
-                instrumentation.retransformClasses(loadedClass);
+                try {
+                    instrumentation.retransformClasses(loadedClass);
+                } catch (Exception | LinkageError | InternalError retransformFailure) {
+                    rejected.add(loadedClass.getName() + " (" + retransformFailure + ")");
+                }
             }
         }
+        return rejected;
     }
 
     private static String loadedTooltipClass(Instrumentation instrumentation) {
