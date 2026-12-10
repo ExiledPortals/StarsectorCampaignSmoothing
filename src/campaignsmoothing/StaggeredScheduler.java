@@ -25,6 +25,7 @@ public final class StaggeredScheduler<T> {
     private final Advancer<T> advancer;
     private final Map<T, Slot> slotsByItem = new IdentityHashMap<>();
     private int nextNewItemBucket;
+    private boolean holdingTime;
     private long tick;
 
     public StaggeredScheduler(int ticksPerCycle, Advancer<T> advancer) {
@@ -56,6 +57,7 @@ public final class StaggeredScheduler<T> {
                 advancer.advance(item, dueAmount);
             }
         }
+        holdingTime = ticksPerCycle > 1;
         if (dueBucket == ticksPerCycle - 1) {
             long currentTick = tick;
             slotsByItem.values().removeIf(slot -> slot.lastSeenTick != currentTick);
@@ -63,7 +65,12 @@ public final class StaggeredScheduler<T> {
         tick++;
     }
 
+    public boolean isHoldingTime() {
+        return holdingTime;
+    }
+
     public void handOverHeldTime(List<T> items) {
+        holdingTime = false;
         for (T item : items) {
             Slot slot = slotsByItem.get(item);
             if (slot != null && slot.pendingAmount > 0f) {

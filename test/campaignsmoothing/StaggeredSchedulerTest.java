@@ -181,8 +181,10 @@ public final class StaggeredSchedulerTest {
         for (int tick = 0; tick < 13; tick++) {
             scheduler.advance(markets, 0.01f);
         }
+        check(scheduler.isHoldingTime(), "the scheduler knows it holds time");
         recorder.calledThisTick.clear();
         scheduler.handOverHeldTime(markets);
+        check(!scheduler.isHoldingTime(), "and holds none after the hand-over");
         for (Market market : markets) {
             check(Math.abs(recorder.advancedAmount.get(market) - 0.13f) < 1e-5,
                     market + " has all 13 ticks after the hand-over, was " + recorder.advancedAmount.get(market));
@@ -193,6 +195,7 @@ public final class StaggeredSchedulerTest {
         for (int tick = 0; tick < 19; tick++) {
             scheduler.advance(markets, 0.01f);
         }
+        check(scheduler.isHoldingTime(), "ticks after the hand-over hold time again");
         for (Market market : markets) {
             float received = recorder.advancedAmount.get(market) + scheduler.pendingAmountFor(market);
             check(Math.abs(received - 0.32f) < 1e-5, market + " keeps receiving each tick once, was " + received);

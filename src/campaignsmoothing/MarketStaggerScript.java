@@ -39,18 +39,14 @@ final class MarketStaggerScript implements EveryFrameScript {
         }
         vanillaMarketAdvance.setSkipped(economy, true);
         if (sector.isPaused()) {
+            if (scheduler.isHoldingTime()) {
+                scheduler.handOverHeldTime(economy.getMarketsCopy());
+            }
             advanceConditionsThatRunWhilePaused(economy, amount);
         } else {
             LocationAPI playerLocation = sector.getCurrentLocation();
             scheduler.advance(economy.getMarketsCopy(), amount,
                     market -> playerLocation != null && locationOf(market) == playerLocation);
-        }
-    }
-
-    void handOverHeldTime() {
-        EconomyAPI economy = Global.getSector().getEconomy();
-        if (vanillaMarketAdvance.controls(economy)) {
-            scheduler.handOverHeldTime(economy.getMarketsCopy());
         }
     }
 

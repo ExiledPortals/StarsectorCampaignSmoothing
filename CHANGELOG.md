@@ -1,5 +1,12 @@
 # Campaign Smoothing Changelog
 
+Version 0.3.2 (2026-12-10)
+
+Save compatible.
+
+- Fixed a crash when saving in 0.3.1 if a market's stability changed or its construction finished shortly before the save.
+- Markets outside your star system now receive the time they were holding when the game pauses, instead of during the save, so loading a save made from the menu still loses none of their time.
+
 Version 0.3.1 (2026-12-10)
 
 Save compatible.

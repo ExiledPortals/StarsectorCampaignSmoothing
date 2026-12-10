@@ -29,7 +29,6 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     private boolean standingDown;
     private VanillaMarketAdvance vanillaMarketAdvance;
     private PlanetMarketHookAccess planetMarketHook;
-    private MarketStaggerScript marketStaggerScript;
 
     @Override
     public void onApplicationLoad() {
@@ -89,7 +88,6 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     @Override
     public void onGameLoad(boolean newGame) {
         vanillaMarketAdvance = null;
-        marketStaggerScript = null;
         if (planetMarketHook != null) {
             planetMarketHook.forgetHeldTime();
         }
@@ -114,9 +112,9 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
             return;
         }
         vanillaMarketAdvance.setSkipped(economy, true);
-        sector.removeTransientScriptsOfClass(MarketStaggerScript.class);
-        marketStaggerScript = new MarketStaggerScript(vanillaMarketAdvance, ticksPerCycle);
-        sector.addTransientScript(marketStaggerScript);
+        if (!sector.hasTransientScript(MarketStaggerScript.class)) {
+            sector.addTransientScript(new MarketStaggerScript(vanillaMarketAdvance, ticksPerCycle));
+        }
         LOG.info("Campaign Smoothing on: each market advances once every " + ticksPerCycle + " campaign ticks");
     }
 
@@ -124,9 +122,6 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     public void beforeGameSave() {
         if (planetMarketHook != null) {
             planetMarketHook.advanceHeldTime();
-        }
-        if (marketStaggerScript != null) {
-            marketStaggerScript.handOverHeldTime();
         }
         if (vanillaMarketAdvance != null) {
             vanillaMarketAdvance.setSkipped(Global.getSector().getEconomy(), false);
