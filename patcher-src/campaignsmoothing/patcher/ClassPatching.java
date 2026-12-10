@@ -43,6 +43,11 @@ final class ClassPatching {
         }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
     }
 
+    static boolean takesFloatAndOneObject(String descriptor) {
+        return descriptor.startsWith("(FL") && descriptor.endsWith(";)V")
+                && descriptor.indexOf(';') == descriptor.length() - 3;
+    }
+
     static MethodVisitor callWatcher(CallListener listener) {
         return new MethodVisitor(Opcodes.ASM9) {
             @Override

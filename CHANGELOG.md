@@ -1,5 +1,14 @@
 # Campaign Smoothing Changelog
 
+Version 0.3.0 (2026-12-10)
+
+Save compatible.
+
+- While fast-forwarding, the mod now times each campaign update step and the rest of the frame, and runs the fewest steps per frame that keep the game within 5% of the fastest speed it can reach. Before, a slow frame could add a step that made every frame longer without making the game any faster.
+- New campaignSmoothingFastForwardMaxSpeedLoss setting in data\config\settings.json (default 0.05, at most 0.5) sets how much speed fast-forwarding may give up for steadier frames; 0 gives up none.
+- When the mouse moves over the campaign map, the game's check for what's under the cursor now looks only at objects near the cursor instead of every object in the location. It finds the same object, and in a busy hyperspace saves about 2.5 ms on every frame the mouse moves.
+- New campaignSmoothingFastHoverCheck setting in data\config\settings.json (default true); false turns that off.
+
 Version 0.2.0 (2026-12-10)
 
 Save compatible.

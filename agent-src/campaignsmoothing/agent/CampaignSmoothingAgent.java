@@ -24,6 +24,9 @@ public final class CampaignSmoothingAgent {
     private static final String FLEET_UPDATE_TARGET_CLASS = "com.fs.starfarer.campaign.fleet.CampaignFleet";
     private static final String COMM_RELAY_PATCH_CLASS = "campaignsmoothing.patcher.CommRelayPatch";
     private static final String COMM_RELAY_TARGET_CLASS = "com.fs.starfarer.campaign.comms.v2.IntelManager";
+    private static final String HOVER_CHECK_PATCH_CLASS = "campaignsmoothing.patcher.HoverCheckPatch";
+    private static final String CAMPAIGN_ENGINE_CLASS = "com.fs.starfarer.campaign.CampaignEngine";
+    private static final String TOOLTIP_MANAGER_GETTER = "getTooltipManager";
 
     private CampaignSmoothingAgent() {
     }
@@ -68,11 +71,31 @@ public final class CampaignSmoothingAgent {
             install(patcherLoader, COMM_RELAY_PATCH_CLASS, instrumentation);
             targetClasses.add(COMM_RELAY_TARGET_CLASS);
         }
+        if (Boolean.getBoolean(HoverCheckHook.NEAR_CURSOR_ONLY_PROPERTY)) {
+            install(patcherLoader, HOVER_CHECK_PATCH_CLASS, instrumentation);
+            String tooltipClass = loadedTooltipClass(instrumentation);
+            if (tooltipClass != null) {
+                targetClasses.add(tooltipClass);
+            }
+        }
         for (Class<?> loadedClass : instrumentation.getAllLoadedClasses()) {
             if (targetClasses.contains(loadedClass.getName())) {
                 instrumentation.retransformClasses(loadedClass);
             }
         }
+    }
+
+    private static String loadedTooltipClass(Instrumentation instrumentation) {
+        for (Class<?> loadedClass : instrumentation.getAllLoadedClasses()) {
+            if (CAMPAIGN_ENGINE_CLASS.equals(loadedClass.getName())) {
+                try {
+                    return loadedClass.getMethod(TOOLTIP_MANAGER_GETTER).getReturnType().getName();
+                } catch (NoSuchMethodException | LinkageError e) {
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 
     private static void install(ClassLoader patcherLoader, String patchClass, Instrumentation instrumentation)

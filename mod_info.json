@@ -3,8 +3,8 @@
   "name": "Campaign Smoothing",
   "author": "Portals",
   "utility": true,
-  "version": {"major":0, "minor":2, "patch":0},
-  "description": "Prototype: smooths the campaign map. Markets outside your star system update every few ticks instead of every tick. While fast-forwarding, the mod tracks how long recent frames take and keeps a running average over the last few seconds. From that average it picks how many campaign updates to run per frame, so each covers about 1/30 of a second. The count only changes when the frame rate stays higher or lower for a few seconds, and a single slow frame gets an extra update instead of a long step.",
+  "version": {"major":0, "minor":3, "patch":0},
+  "description": "Prototype: smooths the campaign map. Markets outside your star system update every few ticks instead of every tick. While fast-forwarding, the mod times each campaign update and the rest of the frame, and runs the fewest updates per frame that keep the game within 5% of the fastest speed it can reach. In hyperspace, distant objects and fleet AI update every few frames, and the mouse-over check only looks at objects near the cursor.",
   "gameVersion": "0.98.5a",
   "jars": ["jars/CampaignSmoothing.jar"],
   "modPlugin": "campaignsmoothing.CampaignSmoothingModPlugin"

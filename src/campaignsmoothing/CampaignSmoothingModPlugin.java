@@ -14,10 +14,12 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     private static final String TICKS_PER_CYCLE_SETTING = "campaignSmoothingTicksPerCycle";
     private static final String PATCH_PLANET_MARKETS_SETTING = "campaignSmoothingPatchPlanetMarkets";
     private static final String FAST_FORWARD_MAX_STEP_SETTING = "campaignSmoothingFastForwardMaxStepSeconds";
+    private static final String FAST_FORWARD_MAX_SPEED_LOSS_SETTING = "campaignSmoothingFastForwardMaxSpeedLoss";
     private static final String DISTANT_STEPS_SETTING = "campaignSmoothingDistantStepsPerUpdate";
     private static final String DISTANT_RANGE_SETTING = "campaignSmoothingDistantRange";
     private static final String DISTANT_FLEETS_SETTING = "campaignSmoothingDistantFleets";
     private static final String COMM_RELAY_CACHE_SETTING = "campaignSmoothingCacheCommRelay";
+    private static final String FAST_HOVER_CHECK_SETTING = "campaignSmoothingFastHoverCheck";
 
     private boolean standingDown;
     private VanillaMarketAdvance vanillaMarketAdvance;
@@ -41,7 +43,9 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         float fastForwardMaxStep = Global.getSettings().getFloat(FAST_FORWARD_MAX_STEP_SETTING);
         int distantStepsPerUpdate = Global.getSettings().getInt(DISTANT_STEPS_SETTING);
         boolean cacheCommRelay = Global.getSettings().getBoolean(COMM_RELAY_CACHE_SETTING);
-        if (!patchPlanetMarkets && fastForwardMaxStep <= 0f && distantStepsPerUpdate <= 1 && !cacheCommRelay) {
+        boolean fastHoverCheck = Global.getSettings().getBoolean(FAST_HOVER_CHECK_SETTING);
+        if (!patchPlanetMarkets && fastForwardMaxStep <= 0f && distantStepsPerUpdate <= 1 && !cacheCommRelay
+                && !fastHoverCheck) {
             return;
         }
         if (!AttachSupport.isAvailable()) {
@@ -54,6 +58,8 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         }
         if (fastForwardMaxStep > 0f) {
             System.setProperty(RuntimePatcher.FAST_FORWARD_MAX_STEP_PROPERTY, Float.toString(fastForwardMaxStep));
+            System.setProperty(RuntimePatcher.FAST_FORWARD_MAX_SPEED_LOSS_PROPERTY,
+                    Float.toString(Global.getSettings().getFloat(FAST_FORWARD_MAX_SPEED_LOSS_SETTING)));
         }
         if (distantStepsPerUpdate > 1) {
             System.setProperty(RuntimePatcher.DISTANT_ENTITY_STEPS_PROPERTY, Integer.toString(distantStepsPerUpdate));
@@ -64,6 +70,9 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         }
         if (cacheCommRelay) {
             System.setProperty(RuntimePatcher.COMM_RELAY_CACHE_PROPERTY, "true");
+        }
+        if (fastHoverCheck) {
+            System.setProperty(RuntimePatcher.HOVER_CHECK_NEAR_CURSOR_PROPERTY, "true");
         }
         String modFolder = Global.getSettings().getModManager().getModSpec(MOD_ID).getPath();
         LOG.info("Campaign Smoothing runtime patcher: " + RuntimePatcher.attach(modFolder));
@@ -81,6 +90,7 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         }
         logPatchStatus("planet market patch", RuntimePatcher.PLANET_MARKET_PATCH_PROPERTY);
         logPatchStatus("fast-forward patch", RuntimePatcher.FAST_FORWARD_PATCH_PROPERTY);
+        logPatchStatus("hover tooltip patch", RuntimePatcher.HOVER_CHECK_PATCH_PROPERTY);
         int ticksPerCycle = ticksPerCycle();
         if (ticksPerCycle <= 1) {
             LOG.info("Campaign Smoothing off: " + TICKS_PER_CYCLE_SETTING + " is " + ticksPerCycle);

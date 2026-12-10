@@ -25,6 +25,10 @@ final class MethodCall {
         return new MethodCall(Opcodes.INVOKEVIRTUAL, owner, name, descriptor);
     }
 
+    static MethodCall constructor(String owner, String descriptor) {
+        return new MethodCall(Opcodes.INVOKESPECIAL, owner, "<init>", descriptor);
+    }
+
     static MethodCall staticMethod(String owner, String name, String descriptor) {
         return new MethodCall(Opcodes.INVOKESTATIC, owner, name, descriptor);
     }

@@ -12,7 +12,7 @@ public final class FastForwardPatchTest {
         for (String gameJar : gameJars) {
             byte[] original = PatchTestKit.readClass(gameJar, FastForwardPatch.TARGET_CLASS);
             findsTheOneFastForwardLoop(gameJar, original);
-            insertsTheStepCountAndScaleCalls(gameJar, original);
+            insertsTheHookCalls(gameJar, original);
             leavesAnAlreadyPatchedClassAlone(gameJar, original);
         }
         ignoresOtherClasses();
@@ -23,7 +23,7 @@ public final class FastForwardPatchTest {
         check(FastForwardPatch.findLoopSites(original).size() == 1, gameJar + ": exactly one fast-forward loop found");
     }
 
-    private static void insertsTheStepCountAndScaleCalls(String gameJar, byte[] original) {
+    private static void insertsTheHookCalls(String gameJar, byte[] original) {
         FastForwardPatch.LoopSite loopSite = FastForwardPatch.findLoopSites(original).get(0);
         byte[] patched = FastForwardPatch.patch(original);
         check(patched != null, gameJar + ": patch applies");
@@ -34,8 +34,10 @@ public final class FastForwardPatchTest {
                 loopSite.methodDescriptor);
         int stepsCall = indexOfHookCall(instructions, "stepsThisFrame");
         int scaleCall = indexOfHookCall(instructions, "scaleStepAmount");
-        check(stepsCall >= 2 && scaleCall > stepsCall, gameJar + ": both hook calls present, steps first");
-        if (stepsCall < 2 || scaleCall <= stepsCall) {
+        int finishedCall = indexOfHookCall(instructions, "stepFinished");
+        check(stepsCall >= 2 && scaleCall > stepsCall && finishedCall > scaleCall,
+                gameJar + ": all three hook calls present, in loop order");
+        if (stepsCall < 2 || scaleCall <= stepsCall || finishedCall <= scaleCall) {
             return;
         }
         check(instructions.get(stepsCall - 2).is(Opcodes.ILOAD, loopSite.stepCountSlot)
@@ -47,8 +49,11 @@ public final class FastForwardPatchTest {
                 gameJar + ": step count is stored just before the loop counter starts");
         check(instructions.get(scaleCall - 1).opcode == Opcodes.FMUL,
                 gameJar + ": step amount is scaled right after the vanilla multiply");
-        check(instructions.size() == loopSite.originalInstructionCount + 5,
-                gameJar + ": only the five hook instructions were added");
+        Instruction engineAdvance = instructions.get(finishedCall - 1);
+        check(engineAdvance.opcode == Opcodes.INVOKEVIRTUAL && "advance".equals(engineAdvance.name),
+                gameJar + ": the step end is marked right after the engine advances");
+        check(instructions.size() == loopSite.originalInstructionCount + 6,
+                gameJar + ": only the six hook instructions were added");
     }
 
     private static void leavesAnAlreadyPatchedClassAlone(String gameJar, byte[] original) {

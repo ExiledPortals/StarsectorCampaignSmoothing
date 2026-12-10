@@ -19,6 +19,7 @@ public final class RuntimePatcher {
     public static final String PLANET_MARKET_PATCH_PROPERTY = "campaignsmoothing.agent.planetMarkets";
     public static final String FAST_FORWARD_PATCH_PROPERTY = "campaignsmoothing.agent.fastForward";
     public static final String FAST_FORWARD_MAX_STEP_PROPERTY = "campaignsmoothing.fastForward.maxStepSeconds";
+    public static final String FAST_FORWARD_MAX_SPEED_LOSS_PROPERTY = "campaignsmoothing.fastForward.maxSpeedLoss";
     public static final String DISTANT_ENTITY_PATCH_PROPERTY = "campaignsmoothing.agent.distantEntities";
     public static final String DISTANT_ENTITY_STEPS_PROPERTY = "campaignsmoothing.distantEntities.stepsPerUpdate";
     public static final String DISTANT_ENTITY_RANGE_PROPERTY = "campaignsmoothing.distantEntities.nearRange";
@@ -26,6 +27,8 @@ public final class RuntimePatcher {
     public static final String DISTANT_FLEET_PATCH_PROPERTY = "campaignsmoothing.agent.distantFleets";
     public static final String COMM_RELAY_PATCH_PROPERTY = "campaignsmoothing.agent.commRelay";
     public static final String COMM_RELAY_CACHE_PROPERTY = "campaignsmoothing.commRelay.cache";
+    public static final String HOVER_CHECK_PATCH_PROPERTY = "campaignsmoothing.agent.hoverCheck";
+    public static final String HOVER_CHECK_NEAR_CURSOR_PROPERTY = "campaignsmoothing.hoverCheck.nearCursorOnly";
 
     private static final Logger LOG = Logger.getLogger(RuntimePatcher.class);
     private static final String AGENT_FOLDER_NAME = "agent";
@@ -69,7 +72,8 @@ public final class RuntimePatcher {
                 + System.getProperty(FAST_FORWARD_PATCH_PROPERTY, "off") + "; distant hyperspace objects: "
                 + System.getProperty(DISTANT_ENTITY_PATCH_PROPERTY, "off") + "; distant hyperspace fleets: "
                 + System.getProperty(DISTANT_FLEET_PATCH_PROPERTY, "off") + "; comm relay range: "
-                + System.getProperty(COMM_RELAY_PATCH_PROPERTY, "off");
+                + System.getProperty(COMM_RELAY_PATCH_PROPERTY, "off") + "; hover tooltip check: "
+                + System.getProperty(HOVER_CHECK_PATCH_PROPERTY, "off");
     }
 
     private static String attachThroughHelper(String gamePid, String agentJar, String agentFolder, String separator) {

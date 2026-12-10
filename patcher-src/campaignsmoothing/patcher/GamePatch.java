@@ -31,20 +31,28 @@ abstract class GamePatch implements ClassFileTransformer {
     private final String targetClass;
 
     GamePatch(String statusProperty, String targetClass) {
+        this(statusProperty, targetClass, targetClass.replace('/', '.'));
+    }
+
+    GamePatch(String statusProperty, String targetClass, String targetDescription) {
         this.statusProperty = statusProperty;
         this.targetClass = targetClass;
-        System.setProperty(statusProperty, "waiting for " + targetClass.replace('/', '.') + " to load");
+        System.setProperty(statusProperty, "waiting for " + targetDescription + " to load");
     }
 
     abstract Outcome patchTarget(byte[] classBytes);
 
+    boolean isTarget(String className, byte[] classBytes) {
+        return targetClass.equals(className);
+    }
+
     @Override
     public final byte[] transform(ClassLoader loader, String className, Class<?> classBeingRedefined,
                                   ProtectionDomain protectionDomain, byte[] classBytes) {
-        if (!targetClass.equals(className)) {
-            return null;
-        }
         try {
+            if (className == null || !isTarget(className, classBytes)) {
+                return null;
+            }
             Outcome outcome = patchTarget(classBytes);
             System.setProperty(statusProperty, outcome.status);
             return outcome.patchedBytes;

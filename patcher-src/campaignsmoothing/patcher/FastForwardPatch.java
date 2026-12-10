@@ -17,6 +17,7 @@ public final class FastForwardPatch extends GamePatch {
     private static final String ENGINE_ADVANCE = "advance";
     private static final MethodCall STEPS_HOOK = MethodCall.staticMethod(HOOK_CLASS, "stepsThisFrame", "(IF)I");
     private static final MethodCall SCALE_HOOK = MethodCall.staticMethod(HOOK_CLASS, "scaleStepAmount", "(F)F");
+    private static final MethodCall STEP_FINISHED_HOOK = MethodCall.staticMethod(HOOK_CLASS, "stepFinished", "()V");
     private static final MethodCall ROUND = MethodCall.staticMethod("java/lang/Math", "round", "(F)I");
     private static final int FRAME_AMOUNT_SLOT = 1;
     private static final int NOT_FOUND = -1;
@@ -45,7 +46,7 @@ public final class FastForwardPatch extends GamePatch {
     static List<LoopSite> findLoopSites(byte[] classBytes) {
         List<LoopSite> loopSites = new ArrayList<>();
         ClassPatching.scan(classBytes, (name, descriptor) -> {
-            if (!TARGET_METHOD.equals(name) || !isFloatAndInputDescriptor(descriptor)) {
+            if (!TARGET_METHOD.equals(name) || !ClassPatching.takesFloatAndOneObject(descriptor)) {
                 return null;
             }
             return new InstructionRecorder() {
@@ -75,11 +76,6 @@ public final class FastForwardPatch extends GamePatch {
             };
         });
         return recorded;
-    }
-
-    private static boolean isFloatAndInputDescriptor(String descriptor) {
-        return descriptor.startsWith("(FL") && descriptor.endsWith(";)V")
-                && descriptor.indexOf(';') == descriptor.length() - 3;
     }
 
     private static LoopSite locate(String methodName, String methodDescriptor, List<Instruction> instructions) {
@@ -131,13 +127,13 @@ public final class FastForwardPatch extends GamePatch {
         if (loopStart == NOT_FOUND || !roundsSpeedupIntoSlot(instructions, loopStart, stepCountSlot)) {
             return null;
         }
-        return new LoopSite(methodName, methodDescriptor, loopStart, amountMultiply, stepCountSlot,
+        return new LoopSite(methodName, methodDescriptor, loopStart, amountMultiply, engineAdvance, stepCountSlot,
                 instructions.size());
     }
 
     private static boolean isEngineAdvance(Instruction instruction) {
         return instruction.opcode == Opcodes.INVOKEVIRTUAL && ENGINE_CLASS.equals(instruction.owner)
-                && ENGINE_ADVANCE.equals(instruction.name) && isFloatAndInputDescriptor(instruction.descriptor);
+                && ENGINE_ADVANCE.equals(instruction.name) && ClassPatching.takesFloatAndOneObject(instruction.descriptor);
     }
 
     private static int findAmountMultiply(List<Instruction> instructions, int engineAdvance) {
@@ -167,34 +163,23 @@ public final class FastForwardPatch extends GamePatch {
         final String methodDescriptor;
         final int loopStartInstruction;
         final int amountMultiplyInstruction;
+        final int engineAdvanceInstruction;
         final int stepCountSlot;
         final int originalInstructionCount;
 
         LoopSite(String methodName, String methodDescriptor, int loopStartInstruction, int amountMultiplyInstruction,
-                 int stepCountSlot, int originalInstructionCount) {
+                 int engineAdvanceInstruction, int stepCountSlot, int originalInstructionCount) {
             this.methodName = methodName;
             this.methodDescriptor = methodDescriptor;
             this.loopStartInstruction = loopStartInstruction;
             this.amountMultiplyInstruction = amountMultiplyInstruction;
+            this.engineAdvanceInstruction = engineAdvanceInstruction;
             this.stepCountSlot = stepCountSlot;
             this.originalInstructionCount = originalInstructionCount;
         }
 
         boolean isIn(String name, String descriptor) {
             return methodName.equals(name) && methodDescriptor.equals(descriptor);
-        }
-    }
-
-    private static class InstructionRecorder extends InstructionVisitor {
-        final List<Instruction> instructions = new ArrayList<>();
-
-        InstructionRecorder() {
-            super(null);
-        }
-
-        @Override
-        void beforeInstruction(Instruction instruction) {
-            instructions.add(instruction);
         }
     }
 
@@ -222,6 +207,8 @@ public final class FastForwardPatch extends GamePatch {
         void afterInstruction(Instruction instruction) {
             if (instructionIndex == loopSite.amountMultiplyInstruction) {
                 emitCall(SCALE_HOOK);
+            } else if (instructionIndex == loopSite.engineAdvanceInstruction) {
+                emitCall(STEP_FINISHED_HOOK);
             }
         }
 

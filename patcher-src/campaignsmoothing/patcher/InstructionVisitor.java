@@ -50,9 +50,13 @@ abstract class InstructionVisitor extends MethodVisitor {
     }
 
     private Instruction start(int opcode, int variable, String owner, String name, String descriptor) {
+        return start(new Instruction(opcode, variable, owner, name, descriptor));
+    }
+
+    private Instruction start(Instruction instruction) {
         beforePrevious = previous;
         previous = current;
-        current = new Instruction(opcode, variable, owner, name, descriptor);
+        current = instruction;
         beforeInstruction(current);
         return current;
     }
@@ -120,7 +124,7 @@ abstract class InstructionVisitor extends MethodVisitor {
 
     @Override
     public void visitLdcInsn(Object value) {
-        Instruction instruction = start(Opcodes.LDC);
+        Instruction instruction = start(new Instruction(Opcodes.LDC, Instruction.NO_VARIABLE, null, null, null, value));
         super.visitLdcInsn(value);
         afterInstruction(instruction);
     }
