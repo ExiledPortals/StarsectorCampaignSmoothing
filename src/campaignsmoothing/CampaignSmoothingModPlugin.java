@@ -20,6 +20,7 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     private static final String DISTANT_FLEETS_SETTING = "campaignSmoothingDistantFleets";
     private static final String COMM_RELAY_CACHE_SETTING = "campaignSmoothingCacheCommRelay";
     private static final String FAST_HOVER_CHECK_SETTING = "campaignSmoothingFastHoverCheck";
+    private static final String SKIP_EMPTY_HULL_MOD_UPDATES_SETTING = "campaignSmoothingSkipEmptyHullModUpdates";
     private static final int DEFAULT_TICKS_PER_CYCLE = 8;
     private static final float DEFAULT_FAST_FORWARD_MAX_STEP = 0.0333f;
     private static final float DEFAULT_FAST_FORWARD_MAX_SPEED_LOSS = 0.05f;
@@ -49,8 +50,9 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         int distantStepsPerUpdate = ModSettings.intOr(DISTANT_STEPS_SETTING, DEFAULT_DISTANT_STEPS);
         boolean cacheCommRelay = ModSettings.booleanOr(COMM_RELAY_CACHE_SETTING, true);
         boolean fastHoverCheck = ModSettings.booleanOr(FAST_HOVER_CHECK_SETTING, true);
+        boolean skipEmptyHullModUpdates = ModSettings.booleanOr(SKIP_EMPTY_HULL_MOD_UPDATES_SETTING, true);
         if (!patchPlanetMarkets && fastForwardMaxStep <= 0f && distantStepsPerUpdate <= 1 && !cacheCommRelay
-                && !fastHoverCheck) {
+                && !fastHoverCheck && !skipEmptyHullModUpdates) {
             return;
         }
         if (!AttachSupport.isAvailable()) {
@@ -79,6 +81,9 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         }
         if (fastHoverCheck) {
             System.setProperty(RuntimePatcher.HOVER_CHECK_NEAR_CURSOR_PROPERTY, "true");
+        }
+        if (skipEmptyHullModUpdates) {
+            System.setProperty(RuntimePatcher.HULL_MOD_UPDATE_SKIP_EMPTY_PROPERTY, "true");
         }
         String modFolder = Global.getSettings().getModManager().getModSpec(MOD_ID).getPath();
         LOG.info("Campaign Smoothing runtime patcher: " + RuntimePatcher.attach(modFolder));

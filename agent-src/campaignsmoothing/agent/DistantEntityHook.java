@@ -10,8 +10,14 @@ import com.fs.starfarer.api.campaign.OrbitAPI;
 import com.fs.starfarer.api.campaign.SectorAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.ai.CampaignFleetAIAPI;
+import com.fs.starfarer.api.combat.HullModEffect;
 import com.fs.starfarer.api.combat.ViewportAPI;
+import com.fs.starfarer.api.fleet.FleetMemberAPI;
+import com.fs.starfarer.campaign.BuffManager;
+import com.fs.starfarer.campaign.fleet.CampaignFleet;
 import com.fs.starfarer.campaign.fleet.LogisticsModule;
+import com.fs.starfarer.campaign.fleet.MutableFleetStats;
+import com.fs.starfarer.rpg.Person;
 import org.lwjgl.util.vector.Vector2f;
 
 public final class DistantEntityHook {
@@ -32,6 +38,8 @@ public final class DistantEntityHook {
     private static final HeldTimeInLoopOrder ENTITY_TIME_IN_LOOP_ORDER = new HeldTimeInLoopOrder(ENTITY_TIME);
     private static final HeldTime FLEET_AI_TIME = new HeldTime();
     private static final HeldTime FLEET_LOGISTICS_DAYS = new HeldTime();
+    private static final HeldTime FLEET_UPKEEP_TIME = new HeldTime();
+    private static final FleetUpkeepDecisions FLEET_UPKEEP = new FleetUpkeepDecisions();
     private static final DistanceChecks DISTANCE_CHECKS = new DistanceChecks();
     private static final ClassValue<Boolean> STAGGERED_TYPE = new ClassValue<>() {
         @Override
@@ -81,6 +89,7 @@ public final class DistantEntityHook {
             ENTITY_TIME.dropUnused(step);
             FLEET_AI_TIME.dropUnused(step);
             FLEET_LOGISTICS_DAYS.dropUnused(step);
+            FLEET_UPKEEP_TIME.dropUnused(step);
         }
         staggering = true;
     }
@@ -169,6 +178,56 @@ public final class DistantEntityHook {
         return fleetAmountFor(fleet, fleet, days, FLEET_LOGISTICS_DAYS);
     }
 
+    public static void beginFleetUpkeep(CampaignFleetAPI fleet, float amount) {
+        float upkeepAmount = amount > 0f ? fleetAmountFor(fleet, fleet, amount, FLEET_UPKEEP_TIME) : amount;
+        FLEET_UPKEEP.remember(fleet, amount, upkeepAmount);
+    }
+
+    public static void endFleetUpkeep(CampaignFleetAPI fleet) {
+        FLEET_UPKEEP.end(fleet);
+    }
+
+    static float upkeepShareFor(CampaignFleetAPI fleet, float vanillaValue) {
+        return FLEET_UPKEEP.shareOf(fleet, vanillaValue, SKIPPED);
+    }
+
+    public static void advanceFleetPerson(Person person, float amount, CampaignFleetAPI fleet) {
+        float personAmount = upkeepShareFor(fleet, amount);
+        if (personAmount != SKIPPED) {
+            person.advance(personAmount);
+        } else {
+            person.setAdvanced(true);
+        }
+    }
+
+    public static void advanceFleetStats(MutableFleetStats stats, float days, CampaignFleetAPI fleet) {
+        float statDays = upkeepShareFor(fleet, days);
+        if (statDays != SKIPPED) {
+            stats.advance(statDays);
+        }
+    }
+
+    public static void advanceMemberBuffs(BuffManager buffs, float days, CampaignFleetAPI fleet) {
+        float buffDays = upkeepShareFor(fleet, days);
+        if (buffDays != SKIPPED) {
+            buffs.advance(buffDays);
+        }
+    }
+
+    public static void advanceHullModInCampaign(HullModEffect effect, FleetMemberAPI member, float amount,
+                                                CampaignFleetAPI fleet) {
+        float hullModAmount = upkeepShareFor(fleet, amount);
+        if (hullModAmount != SKIPPED) {
+            effect.advanceInCampaign(member, hullModAmount);
+        }
+    }
+
+    public static void updateFleetCounts(CampaignFleet fleet) {
+        if (upkeepShareFor(fleet, 0f) != SKIPPED) {
+            fleet.updateCounts();
+        }
+    }
+
     private static float fleetAmountFor(CampaignFleetAPI fleet, Object holder, float amount, HeldTime heldTime) {
         if (fleet != advancingEntity || (!staggering && !heldTime.isHoldingTime()) || fleet.isPlayerFleet()) {
             return amount;
@@ -224,6 +283,8 @@ public final class DistantEntityHook {
         ENTITY_TIME_IN_LOOP_ORDER.forget();
         FLEET_AI_TIME.forget();
         FLEET_LOGISTICS_DAYS.forget();
+        FLEET_UPKEEP_TIME.forget();
+        FLEET_UPKEEP.forget();
     }
 
     private static boolean staggersIn(LocationAPI location, SectorAPI sector) {

@@ -1,5 +1,13 @@
 # Campaign Smoothing Changelog
 
+Version 0.3.3 (2026-12-11)
+
+Save compatible.
+
+- NPC fleets more than 5000 units away in hyperspace and off screen now also update their officers, their ships' buffs and hull mod effects, and their ship counts once every 8 frames, with all the time they held, like their AI and CR upkeep already did.
+- Fleets now skip the campaign update of hull mods that don't have one instead of looking each one up every frame. Nothing changes in play.
+- New campaignSmoothingSkipEmptyHullModUpdates setting in dataconfigsettings.json (default true); false turns that off.
+
 Version 0.3.2 (2026-12-10)
 
 Save compatible.

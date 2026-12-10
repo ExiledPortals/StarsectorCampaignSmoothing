@@ -98,6 +98,10 @@ public final class DistantEntityHookTest {
         int aiCalls;
         float aiAmount;
         float logisticsDays;
+        int upkeepCalls;
+        float upkeepAmount;
+        float upkeepDays;
+        Runnable duringUpdate;
         final Vector2f fleetLocation;
         LocationAPI location = HYPERSPACE;
         boolean slowMoving;
@@ -148,6 +152,10 @@ public final class DistantEntityHookTest {
         }
 
         void runAiAndLogistics(float amount) {
+            DistantEntityHook.beginFleetUpkeep(api, amount);
+            if (duringUpdate != null) {
+                duringUpdate.run();
+            }
             if (!aiSwitchedOff) {
                 DistantEntityHook.advanceFleetAi(ai, amount, api);
             }
@@ -155,6 +163,13 @@ public final class DistantEntityHookTest {
             if (days != DistantEntityHook.SKIPPED) {
                 logisticsDays += days;
             }
+            float upkeepSeconds = DistantEntityHook.upkeepShareFor(api, amount);
+            if (upkeepSeconds != DistantEntityHook.SKIPPED) {
+                upkeepCalls++;
+                upkeepAmount += upkeepSeconds;
+                upkeepDays += DistantEntityHook.upkeepShareFor(api, amount / 10f);
+            }
+            DistantEntityHook.endFleetUpkeep(api);
         }
     }
 
@@ -193,6 +208,12 @@ public final class DistantEntityHookTest {
         orbitsFollowTheirObject();
         otherObjectsAdvanceEveryStep();
         distantFleetAiAndLogisticsAreStaggered();
+        distantFleetUpkeepFollowsItsAi();
+        nearFleetsAndThePlayerFleetGetTheirUpkeepEveryStep();
+        aFleetAdvancedDuringAnotherFleetsUpdateKeepsBothUpkeeps();
+        aFleetAdvancedAgainDuringItsOwnUpdateKeepsItsUpkeep();
+        upkeepDecisionsEndWithTheFleetsUpdate();
+        fleetsAdvancedOutsideTheLocationLoopGetTheUpkeepTheyAreGiven();
         thePlayerFleetAndFleetsInBattleOrGoingSlowUpdateEveryStep();
         nothingIsStaggeredInStarSystems();
         nothingIsStaggeredWhileThePlayerIsElsewhere();
@@ -349,6 +370,9 @@ public final class DistantEntityHookTest {
                 "fleet AI crossing the range receives each second once, got " + fleet.aiAmount + " of " + elapsed);
         check(Math.abs(fleet.logisticsDays - elapsed / 10f) < TOLERANCE,
                 "fleet logistics crossing the range receives each day once, got " + fleet.logisticsDays);
+        check(Math.abs(fleet.upkeepAmount - elapsed) < TOLERANCE && Math.abs(fleet.upkeepDays - elapsed / 10f) < TOLERANCE,
+                "fleet upkeep crossing the range receives each second and day once, got " + fleet.upkeepAmount
+                        + " seconds and " + fleet.upkeepDays + " days");
     }
 
     private static void fleetsStartingOrStoppingToGoSlowGetTheirTimeOnce() {
@@ -424,6 +448,101 @@ public final class DistantEntityHookTest {
                         && Math.abs(fleet.logisticsDays * 10f - elapsedWhenNear) < TOLERANCE,
                 "distant fleet AI and logistics each get all their time once the fleet comes near, got "
                         + fleet.aiAmount + " seconds and " + fleet.logisticsDays + " days");
+    }
+
+    private static void distantFleetUpkeepFollowsItsAi() {
+        reset();
+        Fleet fleet = new Fleet(FAR, false, null);
+        stepHyperspace(List.of(), List.of(fleet), STEPS_PER_UPDATE * 25 + 1);
+        check(fleet.upkeepCalls >= 25 && fleet.upkeepCalls <= 26,
+                "distant fleet officers, stats, buffs, hull mods and ship counts update once per update, got "
+                        + fleet.upkeepCalls);
+        check(Math.abs(fleet.upkeepDays - fleet.logisticsDays) < TOLERANCE
+                        && Math.abs(fleet.upkeepDays * 10f - fleet.upkeepAmount) < TOLERANCE,
+                "distant fleet upkeep receives the same time as its CR and repairs, in seconds and in days, got "
+                        + fleet.upkeepAmount + " seconds and " + fleet.upkeepDays + " days");
+        fleet.fleetLocation.x = 0f;
+        stepHyperspace(List.of(), List.of(fleet), 1);
+        float elapsed = STEP * (STEPS_PER_UPDATE * 25 + 2);
+        check(Math.abs(fleet.upkeepAmount - elapsed) < TOLERANCE,
+                "distant fleet upkeep gets all its time once the fleet comes near, got " + fleet.upkeepAmount
+                        + " of " + elapsed);
+    }
+
+    private static void nearFleetsAndThePlayerFleetGetTheirUpkeepEveryStep() {
+        reset();
+        Fleet player = new Fleet(FAR, true, null);
+        Fleet near = new Fleet(NEAR_RANGE - 1f, false, null);
+        int steps = STEPS_PER_UPDATE * 3;
+        stepHyperspace(List.of(), List.of(player, near), steps);
+        check(player.upkeepCalls == steps && near.upkeepCalls == steps
+                        && Math.abs(near.upkeepAmount - STEP * steps) < TOLERANCE
+                        && Math.abs(near.upkeepDays - STEP * steps / 10f) < TOLERANCE,
+                "the player fleet and nearby fleets get their upkeep every step with the step's own time");
+    }
+
+    private static void aFleetAdvancedDuringAnotherFleetsUpdateKeepsBothUpkeeps() {
+        reset();
+        Fleet outer = new Fleet(FAR, false, null);
+        Fleet inner = new Fleet(NEAR_RANGE - 1f, false, null);
+        outer.duringUpdate = () -> inner.runAiAndLogistics(STEP);
+        int steps = STEPS_PER_UPDATE * 5;
+        stepHyperspace(List.of(), List.of(outer), steps);
+        check(outer.upkeepCalls <= 6 && Math.abs(outer.upkeepDays - outer.logisticsDays) < TOLERANCE,
+                "a distant fleet keeps its own upkeep decision when another fleet updates in the middle of its"
+                        + " update, got " + outer.upkeepCalls + " updates and " + outer.upkeepAmount + " seconds");
+        check(inner.upkeepCalls == steps && Math.abs(inner.upkeepAmount - STEP * steps) < TOLERANCE,
+                "the fleet updated in the middle gets its own time, got " + inner.upkeepAmount);
+    }
+
+    private static void aFleetAdvancedAgainDuringItsOwnUpdateKeepsItsUpkeep() {
+        reset();
+        Fleet fleet = new Fleet(FAR, false, null);
+        boolean[] nested = {false};
+        fleet.duringUpdate = () -> {
+            if (!nested[0]) {
+                nested[0] = true;
+                fleet.runAiAndLogistics(0f);
+                nested[0] = false;
+            }
+        };
+        int steps = STEPS_PER_UPDATE * 5;
+        stepHyperspace(List.of(), List.of(fleet), steps);
+        fleet.fleetLocation.x = 0f;
+        stepHyperspace(List.of(), List.of(fleet), 1);
+        float elapsed = STEP * (steps + 1);
+        check(Math.abs(fleet.upkeepAmount - elapsed) < TOLERANCE && Math.abs(fleet.upkeepDays * 10f - elapsed) < TOLERANCE,
+                "a distant fleet that advances itself again during its update still receives each second once, got "
+                        + fleet.upkeepAmount + " of " + elapsed);
+    }
+
+    private static void upkeepDecisionsEndWithTheFleetsUpdate() {
+        float skipped = DistantEntityHook.SKIPPED;
+        Object outer = new Object();
+        Object inner = new Object();
+        FleetUpkeepDecisions decisions = new FleetUpkeepDecisions();
+        decisions.remember(outer, 1f, skipped);
+        decisions.end(outer);
+        check(decisions.shareOf(outer, 1f, skipped) == 1f, "a fleet's upkeep decision is dropped when its update ends");
+        decisions.remember(outer, 1f, skipped);
+        decisions.remember(outer, 0f, 0f);
+        decisions.end(outer);
+        check(decisions.shareOf(outer, 1f, skipped) == skipped,
+                "a fleet's own nested update ending leaves the outer update's decision in place");
+        decisions.remember(inner, 1f, 1f);
+        decisions.end(outer);
+        check(decisions.shareOf(outer, 1f, skipped) == 1f && decisions.shareOf(inner, 0.5f, skipped) == 0.5f,
+                "an update that ends drops the decisions of nested updates that never ended, as after an exception");
+    }
+
+    private static void fleetsAdvancedOutsideTheLocationLoopGetTheUpkeepTheyAreGiven() {
+        reset();
+        Fleet fleet = new Fleet(FAR, false, null);
+        DistantEntityHook.beginLocationStep(HYPERSPACE, STEP);
+        fleet.runAiAndLogistics(0.5f);
+        fleet.runAiAndLogistics(0f);
+        check(fleet.upkeepCalls == 2 && Math.abs(fleet.upkeepAmount - 0.5f) < TOLERANCE,
+                "a fleet advanced outside the hyperspace loop, or by nothing, gets exactly the upkeep it is given");
     }
 
     private static void thePlayerFleetAndFleetsInBattleOrGoingSlowUpdateEveryStep() {

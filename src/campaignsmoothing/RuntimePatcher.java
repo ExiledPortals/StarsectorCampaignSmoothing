@@ -25,6 +25,8 @@ public final class RuntimePatcher {
     public static final String DISTANT_ENTITY_RANGE_PROPERTY = "campaignsmoothing.distantEntities.nearRange";
     public static final String DISTANT_ENTITY_FLEETS_PROPERTY = "campaignsmoothing.distantEntities.includeFleets";
     public static final String DISTANT_FLEET_PATCH_PROPERTY = "campaignsmoothing.agent.distantFleets";
+    public static final String HULL_MOD_UPDATE_PATCH_PROPERTY = "campaignsmoothing.agent.hullModUpdates";
+    public static final String HULL_MOD_UPDATE_SKIP_EMPTY_PROPERTY = "campaignsmoothing.hullModUpdates.skipEmpty";
     public static final String COMM_RELAY_PATCH_PROPERTY = "campaignsmoothing.agent.commRelay";
     public static final String COMM_RELAY_CACHE_PROPERTY = "campaignsmoothing.commRelay.cache";
     public static final String HOVER_CHECK_PATCH_PROPERTY = "campaignsmoothing.agent.hoverCheck";
@@ -71,7 +73,8 @@ public final class RuntimePatcher {
                 + System.getProperty(PLANET_MARKET_PATCH_PROPERTY, "off") + "; fast-forward: "
                 + System.getProperty(FAST_FORWARD_PATCH_PROPERTY, "off") + "; distant hyperspace objects: "
                 + System.getProperty(DISTANT_ENTITY_PATCH_PROPERTY, "off") + "; distant hyperspace fleets: "
-                + System.getProperty(DISTANT_FLEET_PATCH_PROPERTY, "off") + "; comm relay range: "
+                + System.getProperty(DISTANT_FLEET_PATCH_PROPERTY, "off") + "; hull mod updates: "
+                + System.getProperty(HULL_MOD_UPDATE_PATCH_PROPERTY, "off") + "; comm relay range: "
                 + System.getProperty(COMM_RELAY_PATCH_PROPERTY, "off") + "; hover tooltip check: "
                 + System.getProperty(HOVER_CHECK_PATCH_PROPERTY, "off");
     }
