@@ -11,7 +11,9 @@ The market differences apply only to markets outside the star system you're in.
 - On a tick where the game pauses or unpauses partway through, markets lose or gain that one tick's time.
 - Uncolonised planets outside your system update about once a second in vanilla and about once every 8 seconds with this mod, so their conditions can react up to about 0.7 in-game days late.
 - While fast-forwarding, the whole campaign updates in steps of about 1/30 of a second, as it would at 30 FPS, and up to about 1/20 of a second in a single slow frame. At 4x and 60 FPS that is two steps per frame instead of four. The number of steps only changes when the frame rate stays higher or lower for a few seconds. The market delays above can double.
-- Combat, the monthly economy update and anything that happens while paused are unchanged, and so are fleets at normal speed.
+- In hyperspace, jump points and gravity wells more than 5000 units from your fleet update once every 8 frames. NPC fleets that far away run their AI and their CR and repair upkeep once every 8 frames, so they react to what they see up to about a tenth of a second later. Their movement, storms, slipstreams and abilities still update every frame.
+- The check for whether you're in comm relay range runs four times a second instead of every frame, so intel that needs a relay can arrive up to a quarter of a second later.
+- Combat, the monthly economy update and anything that happens while paused are unchanged.
 
 ## Compatibility
 

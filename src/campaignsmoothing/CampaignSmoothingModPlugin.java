@@ -14,6 +14,10 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     private static final String TICKS_PER_CYCLE_SETTING = "campaignSmoothingTicksPerCycle";
     private static final String PATCH_PLANET_MARKETS_SETTING = "campaignSmoothingPatchPlanetMarkets";
     private static final String FAST_FORWARD_MAX_STEP_SETTING = "campaignSmoothingFastForwardMaxStepSeconds";
+    private static final String DISTANT_STEPS_SETTING = "campaignSmoothingDistantStepsPerUpdate";
+    private static final String DISTANT_RANGE_SETTING = "campaignSmoothingDistantRange";
+    private static final String DISTANT_FLEETS_SETTING = "campaignSmoothingDistantFleets";
+    private static final String COMM_RELAY_CACHE_SETTING = "campaignSmoothingCacheCommRelay";
 
     private boolean standingDown;
     private VanillaMarketAdvance vanillaMarketAdvance;
@@ -35,12 +39,14 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         int ticksPerCycle = ticksPerCycle();
         boolean patchPlanetMarkets = ticksPerCycle > 1 && Global.getSettings().getBoolean(PATCH_PLANET_MARKETS_SETTING);
         float fastForwardMaxStep = Global.getSettings().getFloat(FAST_FORWARD_MAX_STEP_SETTING);
-        if (!patchPlanetMarkets && fastForwardMaxStep <= 0f) {
+        int distantStepsPerUpdate = Global.getSettings().getInt(DISTANT_STEPS_SETTING);
+        boolean cacheCommRelay = Global.getSettings().getBoolean(COMM_RELAY_CACHE_SETTING);
+        if (!patchPlanetMarkets && fastForwardMaxStep <= 0f && distantStepsPerUpdate <= 1 && !cacheCommRelay) {
             return;
         }
         if (!AttachSupport.isAvailable()) {
             LOG.info("Campaign Smoothing runtime patcher off: this game's Java runtime has no attach support, "
-                    + "so uncolonised planets and fast-forward stay as in vanilla");
+                    + "so the campaign runs as in vanilla");
             return;
         }
         if (patchPlanetMarkets) {
@@ -48,6 +54,16 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         }
         if (fastForwardMaxStep > 0f) {
             System.setProperty(RuntimePatcher.FAST_FORWARD_MAX_STEP_PROPERTY, Float.toString(fastForwardMaxStep));
+        }
+        if (distantStepsPerUpdate > 1) {
+            System.setProperty(RuntimePatcher.DISTANT_ENTITY_STEPS_PROPERTY, Integer.toString(distantStepsPerUpdate));
+            System.setProperty(RuntimePatcher.DISTANT_ENTITY_RANGE_PROPERTY,
+                    Float.toString(Global.getSettings().getFloat(DISTANT_RANGE_SETTING)));
+            System.setProperty(RuntimePatcher.DISTANT_ENTITY_FLEETS_PROPERTY,
+                    Boolean.toString(Global.getSettings().getBoolean(DISTANT_FLEETS_SETTING)));
+        }
+        if (cacheCommRelay) {
+            System.setProperty(RuntimePatcher.COMM_RELAY_CACHE_PROPERTY, "true");
         }
         String modFolder = Global.getSettings().getModManager().getModSpec(MOD_ID).getPath();
         LOG.info("Campaign Smoothing runtime patcher: " + RuntimePatcher.attach(modFolder));

@@ -1,5 +1,14 @@
 # Campaign Smoothing Changelog
 
+Version 0.2.0 (2026-12-10)
+
+Save compatible.
+
+- In hyperspace, jump points and gravity wells far from your fleet now update once every 8 frames instead of every frame, receiving all the time they skipped.
+- In hyperspace, NPC fleets far from your fleet now run their AI and their CR and repair upkeep once every 8 frames instead of every frame, receiving all the time they skipped. Their movement, storms, slipstreams and abilities still update every frame, and fleets in a battle or slowing down for a storm aren't staggered.
+- The game's check for whether you're in comm relay range now runs four times a second instead of every frame.
+- New settings in data\config\settings.json: campaignSmoothingDistantStepsPerUpdate (default 8; 1 turns the hyperspace staggering off), campaignSmoothingDistantRange (default 5000), campaignSmoothingDistantFleets (default true) and campaignSmoothingCacheCommRelay (default true).
+
 Version 0.1.1 (2026-12-09)
 
 Save compatible.

@@ -1,5 +1,9 @@
 {
 	"campaignSmoothingTicksPerCycle":8,
 	"campaignSmoothingPatchPlanetMarkets":true,
-	"campaignSmoothingFastForwardMaxStepSeconds":0.0333
+	"campaignSmoothingFastForwardMaxStepSeconds":0.0333,
+	"campaignSmoothingDistantStepsPerUpdate":8,
+	"campaignSmoothingDistantRange":5000,
+	"campaignSmoothingDistantFleets":true,
+	"campaignSmoothingCacheCommRelay":true
 }

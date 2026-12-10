@@ -98,6 +98,8 @@ Invoke-Tool "$jdk\java.exe" @('-cp', "$modClasses;$testClasses;$fixtureClasses",
 
 Invoke-Tool "$jdk\java.exe" @('-Dcampaignsmoothing.planetMarkets.ticksPerCycle=8', '-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.PlanetMarketHookTest') 'planet market hook checks failed'
 Invoke-Tool "$jdk\java.exe" @('-Dcampaignsmoothing.fastForward.maxStepSeconds=0.0333', '-cp', "$agentClasses;$agentTestClasses", 'campaignsmoothing.agent.FastForwardHookTest') 'fast-forward hook checks failed'
+Invoke-Tool "$jdk\java.exe" @('-Dcampaignsmoothing.distantEntities.stepsPerUpdate=4', '-Dcampaignsmoothing.distantEntities.nearRange=1000.0', '-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.DistantEntityHookTest') 'distant entity hook checks failed'
+Invoke-Tool "$jdk\java.exe" @('-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.CommRelayHookTest') 'comm relay hook checks failed'
 
 for ($installIndex = 1; $installIndex -lt $testedInstalls.Count; $installIndex++) {
     Invoke-Javac (Get-GameClassPath $testedInstalls[$installIndex]) (Join-Path $build "compat-classes\$installIndex") @('src', 'agent-src')
@@ -106,6 +108,9 @@ for ($installIndex = 1; $installIndex -lt $testedInstalls.Count; $installIndex++
 $patchedGameJars = @($testedInstalls | ForEach-Object { Join-Path $_ 'starsector-core\starfarer_obf.jar' })
 Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.PlanetMarketPatchTest') + $patchedGameJars) 'planet market patch checks failed'
 Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.FastForwardPatchTest') + $patchedGameJars) 'fast-forward patch checks failed'
+Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.DistantEntityPatchTest') + $patchedGameJars) 'distant entity patch checks failed'
+Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.CommRelayPatchTest') + $patchedGameJars) 'comm relay patch checks failed'
+Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.FleetUpdatePatchTest') + $patchedGameJars) 'fleet update patch checks failed'
 
 $gameVerificationFlags = @('-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerificationLocal', '-XX:-BytecodeVerificationRemote')
 foreach ($install in $testedInstalls) {
