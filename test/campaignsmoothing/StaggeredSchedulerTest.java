@@ -1,5 +1,7 @@
 package campaignsmoothing;
 
+import static campaignsmoothing.Checks.check;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -8,8 +10,6 @@ import java.util.Random;
 import java.util.Set;
 
 public final class StaggeredSchedulerTest {
-
-    private static int failures;
 
     private static final class Market {
         final String name;
@@ -46,11 +46,7 @@ public final class StaggeredSchedulerTest {
         marketsInPlayerLocationAdvanceEveryTick();
         enteringPlayerLocationHandsOverHeldTime();
         leavingPlayerLocationResumesStagger();
-        if (failures > 0) {
-            System.out.println(failures + " check(s) failed");
-            System.exit(1);
-        }
-        System.out.println("All checks passed");
+        Checks.finish("scheduler");
     }
 
     private static List<Market> markets(int count) {
@@ -193,12 +189,5 @@ public final class StaggeredSchedulerTest {
                 "leaving market advances once per cycle again");
         float received = recorder.advancedAmount.get(leaving) + scheduler.pendingAmountFor(leaving);
         check(Math.abs(received - 0.29f) < 1e-5, "leaving market keeps all elapsed time, was " + received);
-    }
-
-    private static void check(boolean condition, String description) {
-        if (!condition) {
-            failures++;
-            System.out.println("FAIL: " + description);
-        }
     }
 }

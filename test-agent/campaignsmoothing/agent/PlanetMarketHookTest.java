@@ -1,5 +1,7 @@
 package campaignsmoothing.agent;
 
+import static campaignsmoothing.agent.Checks.check;
+
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.LocationAPI;
 import com.fs.starfarer.api.campaign.SectorAPI;
@@ -13,7 +15,6 @@ public final class PlanetMarketHookTest {
 
     private static final int TICKS_PER_CYCLE = 8;
 
-    private static int failures;
     private static LocationAPI playerLocation;
 
     private static final class PlanetMarket {
@@ -67,11 +68,7 @@ public final class PlanetMarketHookTest {
         heldTimeIsHandedOverBeforeSaves();
         heldTimeIsForgottenOnGameLoad();
 
-        if (failures > 0) {
-            System.out.println(failures + " check(s) failed");
-            System.exit(1);
-        }
-        System.out.println("All planet market hook checks passed");
+        Checks.finish("planet market hook");
     }
 
     private static void remotePlanetsAdvanceOncePerCycleWithAllTheirTime() {
@@ -208,12 +205,5 @@ public final class PlanetMarketHookTest {
                             return handler.handle(method.getName(), args);
                     }
                 }));
-    }
-
-    private static void check(boolean condition, String description) {
-        if (!condition) {
-            failures++;
-            System.out.println("FAIL: " + description);
-        }
     }
 }

@@ -1,10 +1,10 @@
 package campaignsmoothing;
 
+import static campaignsmoothing.Checks.check;
+
 import java.util.List;
 
 public final class PrepatcherDetectorTest {
-
-    private static int failures;
 
     public static void main(String[] args) {
         boolean prepatcherClassOnClassPath = Boolean.parseBoolean(args[0]);
@@ -18,17 +18,6 @@ public final class PrepatcherDetectorTest {
                 "finds the agent argument with a Windows path and options");
         check(!PrepatcherDetector.hasPrepatcherAgentArgument(List.of("-javaagent:fr.jar", "-Xmx8g")),
                 "ignores other agents");
-        if (failures > 0) {
-            System.out.println(failures + " Prepatcher detection checks failed");
-            System.exit(1);
-        }
-        System.out.println("All Prepatcher detection checks passed");
-    }
-
-    private static void check(boolean passed, String description) {
-        if (!passed) {
-            failures++;
-            System.out.println("FAILED: " + description);
-        }
+        Checks.finish("Prepatcher detection");
     }
 }

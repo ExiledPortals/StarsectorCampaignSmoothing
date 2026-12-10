@@ -1,152 +1,342 @@
 package campaignsmoothing.patcher;
 
-import java.lang.instrument.ClassFileTransformer;
-import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.List;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
-public final class DistantEntityPatch implements ClassFileTransformer {
+public final class DistantEntityPatch extends GamePatch {
 
     public static final String STATUS_PROPERTY = "campaignsmoothing.agent.distantEntities";
 
     static final String TARGET_CLASS = "com/fs/starfarer/campaign/BaseLocation";
     static final String HOOK_CLASS = "campaignsmoothing/agent/DistantEntityHook";
+    static final String ENTITY_LOOP_METHOD = "advance";
+    static final String BOOKKEEPING_LOOP_METHOD = "advanceEvenIfPaused";
 
-    private static final String TARGET_METHOD = "advance";
     private static final String ENTITY_INTERFACE = "com/fs/starfarer/campaign/CampaignEntity";
     private static final String ORBIT_INTERFACE = "com/fs/starfarer/api/campaign/OrbitAPI";
-    private static final String ADVANCE = "advance";
-    private static final String ADVANCE_DESCRIPTOR = "(F)V";
-    private static final String BEGIN_STEP_METHOD = "beginLocationStep";
-    private static final String BEGIN_STEP_DESCRIPTOR = "(Lcom/fs/starfarer/api/campaign/LocationAPI;F)V";
-    private static final String ENTITY_HOOK_METHOD = "advanceEntity";
-    private static final String ENTITY_HOOK_DESCRIPTOR = "(Lcom/fs/starfarer/api/campaign/SectorEntityToken;F)V";
-    private static final String ORBIT_HOOK_METHOD = "advanceOrbit";
-    private static final String ORBIT_HOOK_DESCRIPTOR = "(L" + ORBIT_INTERFACE + ";F)V";
+    private static final String LOCATION_API = "Lcom/fs/starfarer/api/campaign/LocationAPI;";
+    private static final String ENTITY_API = "Lcom/fs/starfarer/api/campaign/SectorEntityToken;";
+    static final MethodCall ENTITY_ADVANCE = MethodCall.onInterface(ENTITY_INTERFACE, "advance", "(F)V");
+    static final MethodCall ORBIT_ADVANCE = MethodCall.onInterface(ORBIT_INTERFACE, "advance", "(F)V");
+    private static final MethodCall IS_EXPIRED = MethodCall.onInterface(ENTITY_INTERFACE, "isExpired", "()Z");
+    private static final MethodCall GET_ORBIT = MethodCall.onInterface(ENTITY_INTERFACE, "getOrbit",
+            "()L" + ORBIT_INTERFACE + ";");
+    private static final String SET_CONTAINING_LOCATION = "setContainingLocation";
+    private static final MethodCall BEGIN_STEP_HOOK = MethodCall.staticMethod(HOOK_CLASS, "beginLocationStep",
+            "(" + LOCATION_API + "F)V");
+    private static final MethodCall SKIP_STEP_HOOK = MethodCall.staticMethod(HOOK_CLASS, "skipsEntityStep",
+            "(" + ENTITY_API + "F)Z");
+    private static final MethodCall ENTITY_HOOK = MethodCall.staticMethod(HOOK_CLASS, "advanceEntity",
+            "(" + ENTITY_API + "F)V");
+    private static final MethodCall ORBIT_HOOK = MethodCall.staticMethod(HOOK_CLASS, "advanceOrbit",
+            "(L" + ORBIT_INTERFACE + ";F)V");
+    private static final MethodCall BEGIN_BOOKKEEPING_HOOK = MethodCall.staticMethod(HOOK_CLASS,
+            "beginBookkeepingStep", "(" + LOCATION_API + ")V");
+    private static final MethodCall SKIP_BOOKKEEPING_HOOK = MethodCall.staticMethod(HOOK_CLASS, "skipsBookkeeping",
+            "(" + ENTITY_API + ")Z");
+    private static final int NO_LOOP = -1;
+    private static final int AMOUNT_SLOT = 1;
 
     public DistantEntityPatch() {
-        System.setProperty(STATUS_PROPERTY, "waiting for " + TARGET_CLASS.replace('/', '.') + " to load");
+        super(STATUS_PROPERTY, TARGET_CLASS);
     }
 
     @Override
-    public byte[] transform(ClassLoader loader, String className, Class<?> classBeingRedefined,
-                            ProtectionDomain protectionDomain, byte[] classBytes) {
-        if (!TARGET_CLASS.equals(className)) {
-            return null;
+    Outcome patchTarget(byte[] classBytes) {
+        PatchSites sites = findPatchSites(classBytes);
+        return Outcome.withStatus(patch(classBytes, sites), statusFor(sites));
+    }
+
+    static String statusFor(PatchSites sites) {
+        if (sites.alreadyPatched) {
+            return "skipped: BaseLocation is already patched";
         }
-        try {
-            byte[] patchedBytes = patch(classBytes);
-            System.setProperty(STATUS_PROPERTY, patchedBytes != null
-                    ? "patched BaseLocation.advance"
-                    : "skipped: BaseLocation.advance doesn't have the vanilla entity loop, so another patch"
-                    + " or a game update changed it");
-            return patchedBytes;
-        } catch (RuntimeException failure) {
-            System.setProperty(STATUS_PROPERTY, "skipped after an error: " + failure);
-            return null;
+        if (sites.entityLoopMethod == null) {
+            return "skipped: BaseLocation.advance doesn't have the vanilla entity loop, so another patch"
+                    + " or a game update changed it";
         }
+        if (sites.bookkeepingLoopMethod == null) {
+            return "patched BaseLocation.advance; left advanceEvenIfPaused alone, as it doesn't have the vanilla"
+                    + " entity loop";
+        }
+        return "patched BaseLocation.advance and advanceEvenIfPaused";
     }
 
     static byte[] patch(byte[] classBytes) {
-        ClassReader reader = new ClassReader(classBytes);
-        List<String> loopMethods = findEntityLoopMethods(reader);
-        if (loopMethods.size() != 1) {
-            return null;
-        }
-        String loopMethod = loopMethods.get(0);
-        ClassWriter writer = new ClassWriter(reader, 0);
-        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
-            @Override
-            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
-                                             String[] exceptions) {
-                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
-                return loopMethod.equals(name + descriptor) ? new EntityLoopRedirect(method) : method;
-            }
-        }, 0);
-        return writer.toByteArray();
+        return patch(classBytes, findPatchSites(classBytes));
     }
 
-    static List<String> findEntityLoopMethods(ClassReader reader) {
-        List<String> loopMethods = new ArrayList<>();
-        reader.accept(new ClassVisitor(Opcodes.ASM9) {
-            @Override
-            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
-                                             String[] exceptions) {
-                if (!TARGET_METHOD.equals(name) || !descriptor.startsWith("(F") || !descriptor.endsWith(")V")) {
-                    return null;
-                }
-                return new MethodVisitor(Opcodes.ASM9) {
-                    private int entityAdvanceCalls;
-                    private boolean orbitAdvanceAfterEntityAdvance;
-                    private boolean callsHook;
+    private static byte[] patch(byte[] classBytes, PatchSites sites) {
+        if (sites.entityLoopMethod == null) {
+            return null;
+        }
+        return ClassPatching.rewrite(classBytes, 0, (name, descriptor, method) -> {
+            if (sites.entityLoopMethod.equals(name + descriptor)) {
+                return new EntityLoopRedirect(method);
+            }
+            if ((name + descriptor).equals(sites.bookkeepingLoopMethod)) {
+                return new BookkeepingLoopSkip(method, sites.bookkeepingLoopNumber);
+            }
+            return method;
+        });
+    }
 
-                    @Override
-                    public void visitMethodInsn(int opcode, String owner, String methodName, String methodDescriptor,
-                                                boolean isInterface) {
-                        if (isEntityAdvance(opcode, owner, methodName, methodDescriptor)) {
-                            entityAdvanceCalls++;
-                        } else if (entityAdvanceCalls > 0 && isOrbitAdvance(opcode, owner, methodName, methodDescriptor)) {
-                            orbitAdvanceAfterEntityAdvance = true;
-                        } else if (HOOK_CLASS.equals(owner)) {
-                            callsHook = true;
-                        }
-                    }
+    static final class PatchSites {
+        boolean alreadyPatched;
+        String entityLoopMethod;
+        String bookkeepingLoopMethod;
+        int bookkeepingLoopNumber = NO_LOOP;
+    }
 
+    static PatchSites findPatchSites(byte[] classBytes) {
+        List<String> entityLoopMethods = new ArrayList<>();
+        List<String> bookkeepingLoopMethods = new ArrayList<>();
+        List<Integer> bookkeepingLoopNumbers = new ArrayList<>();
+        PatchSites sites = new PatchSites();
+        ClassPatching.scan(classBytes, (name, descriptor) -> {
+            if (!descriptor.startsWith("(F") || !descriptor.endsWith(")V")) {
+                return null;
+            }
+            if (ENTITY_LOOP_METHOD.equals(name)) {
+                return new EntityLoopRedirect(null) {
                     @Override
                     public void visitEnd() {
-                        if (entityAdvanceCalls == 1 && orbitAdvanceAfterEntityAdvance && !callsHook) {
-                            loopMethods.add(name + descriptor);
+                        sites.alreadyPatched |= callsHook;
+                        if (entityAdvanceCalls == 1 && entityAdvanceRedirected && orbitAdvanceRedirected) {
+                            entityLoopMethods.add(name + descriptor);
                         }
                     }
                 };
             }
-        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        return loopMethods;
+            if (BOOKKEEPING_LOOP_METHOD.equals(name)) {
+                return new BookkeepingLoopSkip(null, NO_LOOP) {
+                    @Override
+                    public void visitEnd() {
+                        sites.alreadyPatched |= callsHook;
+                        if (bookkeepingLoops.size() == 1) {
+                            bookkeepingLoopMethods.add(name + descriptor);
+                            bookkeepingLoopNumbers.add(bookkeepingLoops.get(0));
+                        }
+                    }
+                };
+            }
+            return null;
+        });
+        if (sites.alreadyPatched || entityLoopMethods.size() != 1) {
+            return sites;
+        }
+        sites.entityLoopMethod = entityLoopMethods.get(0);
+        if (bookkeepingLoopMethods.size() == 1) {
+            sites.bookkeepingLoopMethod = bookkeepingLoopMethods.get(0);
+            sites.bookkeepingLoopNumber = bookkeepingLoopNumbers.get(0);
+        }
+        return sites;
     }
 
-    static boolean isEntityAdvance(int opcode, String owner, String name, String descriptor) {
-        return opcode == Opcodes.INVOKEINTERFACE && ENTITY_INTERFACE.equals(owner)
-                && ADVANCE.equals(name) && ADVANCE_DESCRIPTOR.equals(descriptor);
+    private abstract static class HookedLoop extends InstructionVisitor {
+
+        boolean callsHook;
+
+        HookedLoop(MethodVisitor target) {
+            super(target);
+        }
+
+        @Override
+        void beforeInstruction(Instruction instruction) {
+            if (MethodCall.isStaticCallTo(instruction, HOOK_CLASS)) {
+                callsHook = true;
+            }
+        }
     }
 
-    static boolean isOrbitAdvance(int opcode, String owner, String name, String descriptor) {
-        return opcode == Opcodes.INVOKEINTERFACE && ORBIT_INTERFACE.equals(owner)
-                && ADVANCE.equals(name) && ADVANCE_DESCRIPTOR.equals(descriptor);
-    }
+    private static class EntityLoopRedirect extends HookedLoop {
 
-    private static final class EntityLoopRedirect extends MethodVisitor {
+        private enum ExpiredCheck { LOOKING, CHECKED, LIVE_BRANCH, NEXT_ENTITY_BRANCH, AT_LIVE_ENTITY, DONE }
 
-        private boolean entityAdvanceRedirected;
-        private boolean orbitAdvanceRedirected;
+        int entityAdvanceCalls;
+        boolean entityAdvanceRedirected;
+        boolean orbitAdvanceRedirected;
+        private ExpiredCheck expiredCheck = ExpiredCheck.LOOKING;
+        private int entityVariable;
+        private Label liveEntityLabel;
+        private Label nextEntityLabel;
+        private Instruction entityOrbitCall;
 
         EntityLoopRedirect(MethodVisitor target) {
-            super(Opcodes.ASM9, target);
+            super(target);
         }
 
         @Override
         public void visitCode() {
             super.visitCode();
-            super.visitVarInsn(Opcodes.ALOAD, 0);
-            super.visitVarInsn(Opcodes.FLOAD, 1);
-            super.visitMethodInsn(Opcodes.INVOKESTATIC, HOOK_CLASS, BEGIN_STEP_METHOD, BEGIN_STEP_DESCRIPTOR, false);
+            emitVariable(Opcodes.ALOAD, 0);
+            emitVariable(Opcodes.FLOAD, AMOUNT_SLOT);
+            emitCall(BEGIN_STEP_HOOK);
         }
 
         @Override
-        public void visitMethodInsn(int opcode, String owner, String name, String descriptor, boolean isInterface) {
-            if (!entityAdvanceRedirected && isEntityAdvance(opcode, owner, name, descriptor)) {
-                entityAdvanceRedirected = true;
-                super.visitMethodInsn(Opcodes.INVOKESTATIC, HOOK_CLASS, ENTITY_HOOK_METHOD, ENTITY_HOOK_DESCRIPTOR, false);
-            } else if (entityAdvanceRedirected && !orbitAdvanceRedirected && isOrbitAdvance(opcode, owner, name, descriptor)) {
-                orbitAdvanceRedirected = true;
-                super.visitMethodInsn(Opcodes.INVOKESTATIC, HOOK_CLASS, ORBIT_HOOK_METHOD, ORBIT_HOOK_DESCRIPTOR, false);
-            } else {
-                super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+        void beforeInstruction(Instruction instruction) {
+            super.beforeInstruction(instruction);
+            if (expiredCheck == ExpiredCheck.CHECKED && instruction.opcode != Opcodes.IFEQ) {
+                expiredCheck = ExpiredCheck.LOOKING;
+            } else if (expiredCheck == ExpiredCheck.AT_LIVE_ENTITY) {
+                expiredCheck = ExpiredCheck.DONE;
+                emitVariable(Opcodes.ALOAD, entityVariable);
+                emitVariable(Opcodes.FLOAD, AMOUNT_SLOT);
+                emitCall(SKIP_STEP_HOOK);
+                emitJump(Opcodes.IFNE, nextEntityLabel);
             }
+        }
+
+        @Override
+        public void visitJumpInsn(int opcode, Label label) {
+            super.visitJumpInsn(opcode, label);
+            if (expiredCheck == ExpiredCheck.CHECKED) {
+                liveEntityLabel = label;
+                expiredCheck = ExpiredCheck.LIVE_BRANCH;
+            } else if (expiredCheck == ExpiredCheck.LIVE_BRANCH) {
+                nextEntityLabel = label;
+                expiredCheck = opcode == Opcodes.GOTO ? ExpiredCheck.NEXT_ENTITY_BRANCH : ExpiredCheck.LOOKING;
+            }
+        }
+
+        @Override
+        public void visitLabel(Label label) {
+            super.visitLabel(label);
+            if (expiredCheck == ExpiredCheck.NEXT_ENTITY_BRANCH) {
+                expiredCheck = label == liveEntityLabel ? ExpiredCheck.AT_LIVE_ENTITY : ExpiredCheck.LOOKING;
+            }
+        }
+
+        @Override
+        void visitCall(Instruction call, boolean isInterface) {
+            Instruction loadedBefore = previousInstruction();
+            if (expiredCheck == ExpiredCheck.LOOKING && loadedBefore != null
+                    && loadedBefore.opcode == Opcodes.ALOAD && IS_EXPIRED.matches(call)) {
+                entityVariable = loadedBefore.variable;
+                expiredCheck = ExpiredCheck.CHECKED;
+            }
+            if (expiredCheck == ExpiredCheck.DONE && GET_ORBIT.matches(call) && loadedBefore != null
+                    && loadedBefore.is(Opcodes.ALOAD, entityVariable)) {
+                entityOrbitCall = call;
+            }
+            if (ENTITY_ADVANCE.matches(call)) {
+                entityAdvanceCalls++;
+                if (!entityAdvanceRedirected && advancesTheCheckedEntity()) {
+                    entityAdvanceRedirected = true;
+                    emitCall(ENTITY_HOOK);
+                    return;
+                }
+            } else if (entityAdvanceRedirected && !orbitAdvanceRedirected && ORBIT_ADVANCE.matches(call)
+                    && advancesTheEntitysOrbit()) {
+                orbitAdvanceRedirected = true;
+                emitCall(ORBIT_HOOK);
+                return;
+            }
+            super.visitCall(call, isInterface);
+        }
+
+        private boolean advancesTheCheckedEntity() {
+            Instruction receiver = instructionBeforePrevious();
+            return expiredCheck == ExpiredCheck.DONE && receiver != null && receiver.is(Opcodes.ALOAD, entityVariable)
+                    && passesTheStepAmount();
+        }
+
+        private boolean advancesTheEntitysOrbit() {
+            return entityOrbitCall != null && instructionBeforePrevious() == entityOrbitCall && passesTheStepAmount();
+        }
+
+        private boolean passesTheStepAmount() {
+            Instruction amount = previousInstruction();
+            return amount != null && amount.is(Opcodes.FLOAD, AMOUNT_SLOT);
+        }
+    }
+
+    private static class BookkeepingLoopSkip extends HookedLoop {
+
+        private enum LoopHead { LOOKING, NULL_BRANCH, NEXT_ENTITY_BRANCH, AT_ENTITY, BODY_START }
+
+        final List<Integer> bookkeepingLoops = new ArrayList<>();
+        private final int loopToSkip;
+        private LoopHead loopHead = LoopHead.LOOKING;
+        private int loopNumber;
+        private int entityVariable;
+        private Label entityLabel;
+        private Label nextEntityLabel;
+
+        BookkeepingLoopSkip(MethodVisitor target, int loopToSkip) {
+            super(target);
+            this.loopToSkip = loopToSkip;
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            emitVariable(Opcodes.ALOAD, 0);
+            emitCall(BEGIN_BOOKKEEPING_HOOK);
+        }
+
+        @Override
+        void beforeInstruction(Instruction instruction) {
+            super.beforeInstruction(instruction);
+            if (loopHead == LoopHead.NULL_BRANCH && instruction.opcode != Opcodes.GOTO) {
+                loopHead = LoopHead.LOOKING;
+            } else if (loopHead == LoopHead.AT_ENTITY) {
+                loopHead = LoopHead.BODY_START;
+                if (loopNumber == loopToSkip) {
+                    emitVariable(Opcodes.ALOAD, entityVariable);
+                    emitCall(SKIP_BOOKKEEPING_HOOK);
+                    emitJump(Opcodes.IFNE, nextEntityLabel);
+                }
+            } else if (loopHead == LoopHead.BODY_START && isBranch(instruction.opcode)) {
+                loopHead = LoopHead.LOOKING;
+            }
+        }
+
+        @Override
+        public void visitJumpInsn(int opcode, Label label) {
+            super.visitJumpInsn(opcode, label);
+            Instruction loadedBefore = previousInstruction();
+            if (opcode == Opcodes.IFNONNULL && loadedBefore != null && loadedBefore.opcode == Opcodes.ALOAD) {
+                entityVariable = loadedBefore.variable;
+                entityLabel = label;
+                loopHead = LoopHead.NULL_BRANCH;
+            } else if (loopHead == LoopHead.NULL_BRANCH) {
+                nextEntityLabel = label;
+                loopHead = LoopHead.NEXT_ENTITY_BRANCH;
+            }
+        }
+
+        @Override
+        public void visitLabel(Label label) {
+            super.visitLabel(label);
+            if (loopHead == LoopHead.NEXT_ENTITY_BRANCH) {
+                loopHead = LoopHead.LOOKING;
+                if (label == entityLabel) {
+                    loopNumber++;
+                    loopHead = LoopHead.AT_ENTITY;
+                }
+            }
+        }
+
+        @Override
+        void visitCall(Instruction call, boolean isInterface) {
+            super.visitCall(call, isInterface);
+            if (loopHead == LoopHead.BODY_START && call.opcode == Opcodes.INVOKEINTERFACE
+                    && ENTITY_INTERFACE.equals(call.owner) && SET_CONTAINING_LOCATION.equals(call.name)) {
+                bookkeepingLoops.add(loopNumber);
+            }
+            if (loopHead == LoopHead.BODY_START) {
+                loopHead = LoopHead.LOOKING;
+            }
+        }
+
+        private static boolean isBranch(int opcode) {
+            return (opcode >= Opcodes.IFEQ && opcode <= Opcodes.RETURN) || opcode == Opcodes.IFNULL
+                    || opcode == Opcodes.IFNONNULL || opcode == Opcodes.ATHROW;
         }
     }
 }

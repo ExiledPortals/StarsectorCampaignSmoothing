@@ -1,16 +1,12 @@
 package campaignsmoothing.patcher;
 
-import java.lang.instrument.ClassFileTransformer;
-import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.List;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
-public final class CommRelayPatch implements ClassFileTransformer {
+public final class CommRelayPatch extends GamePatch {
 
     public static final String STATUS_PROPERTY = "campaignsmoothing.agent.commRelay";
 
@@ -20,84 +16,48 @@ public final class CommRelayPatch implements ClassFileTransformer {
     static final String RANGE_CHECK = "isPlayerInRangeOfCommRelay";
     static final String RANGE_CHECK_DESCRIPTOR = "()Z";
 
-    private static final String GLOBAL_CLASS = "com/fs/starfarer/api/Global";
-    private static final String GET_SECTOR = "getSector";
-    private static final String GET_SECTOR_DESCRIPTOR = "()Lcom/fs/starfarer/api/campaign/SectorAPI;";
-    private static final String SECTOR_CLASS = "com/fs/starfarer/api/campaign/SectorAPI";
-    private static final String GET_PLAYER_FLEET = "getPlayerFleet";
-    private static final String GET_PLAYER_FLEET_DESCRIPTOR = "()Lcom/fs/starfarer/api/campaign/CampaignFleetAPI;";
-    private static final String RELAY_SEARCH = "findNearestCommRelayToReceive";
-    private static final String RELAY_SEARCH_DESCRIPTOR =
-            "(Lcom/fs/starfarer/api/campaign/SectorEntityToken;)Lcom/fs/starfarer/api/campaign/SectorEntityToken;";
-    private static final String FLEET_HOOK = "playerFleetToCheck";
-    private static final String FLEET_HOOK_DESCRIPTOR =
-            "(Lcom/fs/starfarer/api/campaign/comm/IntelManagerAPI;)Lcom/fs/starfarer/api/campaign/CampaignFleetAPI;";
-    private static final String RELAY_HOOK = "nearestRelay";
-    private static final String RELAY_HOOK_DESCRIPTOR = "(Lcom/fs/starfarer/api/campaign/SectorEntityToken;"
-            + "Lcom/fs/starfarer/api/campaign/comm/IntelManagerAPI;)Lcom/fs/starfarer/api/campaign/SectorEntityToken;";
+    private static final String ENTITY = "Lcom/fs/starfarer/api/campaign/SectorEntityToken;";
+    private static final String INTEL_MANAGER = "Lcom/fs/starfarer/api/campaign/comm/IntelManagerAPI;";
+    private static final MethodCall GET_SECTOR = MethodCall.staticMethod("com/fs/starfarer/api/Global", "getSector",
+            "()Lcom/fs/starfarer/api/campaign/SectorAPI;");
+    private static final MethodCall GET_PLAYER_FLEET = MethodCall.onInterface(
+            "com/fs/starfarer/api/campaign/SectorAPI", "getPlayerFleet",
+            "()Lcom/fs/starfarer/api/campaign/CampaignFleetAPI;");
+    private static final MethodCall RELAY_SEARCH = MethodCall.onClass(TARGET_CLASS, "findNearestCommRelayToReceive",
+            "(" + ENTITY + ")" + ENTITY);
+    private static final MethodCall FLEET_HOOK = MethodCall.staticMethod(HOOK_CLASS, "playerFleetToCheck",
+            "(" + INTEL_MANAGER + ")Lcom/fs/starfarer/api/campaign/CampaignFleetAPI;");
+    private static final MethodCall RELAY_HOOK = MethodCall.staticMethod(HOOK_CLASS, "nearestRelay",
+            "(" + ENTITY + INTEL_MANAGER + ")" + ENTITY);
 
     enum Call { SECTOR, PLAYER_FLEET, RELAY_SEARCH, OTHER }
 
     static final List<Call> VANILLA_CALLS = List.of(Call.SECTOR, Call.PLAYER_FLEET, Call.RELAY_SEARCH);
 
     public CommRelayPatch() {
-        System.setProperty(STATUS_PROPERTY, "waiting for " + TARGET_CLASS.replace('/', '.') + " to load");
+        super(STATUS_PROPERTY, TARGET_CLASS);
     }
 
     @Override
-    public byte[] transform(ClassLoader loader, String className, Class<?> classBeingRedefined,
-                            ProtectionDomain protectionDomain, byte[] classBytes) {
-        if (!TARGET_CLASS.equals(className)) {
-            return null;
-        }
-        try {
-            byte[] patchedBytes = patch(classBytes);
-            System.setProperty(STATUS_PROPERTY, patchedBytes != null
-                    ? "patched IntelManager.isPlayerInRangeOfCommRelay"
-                    : "skipped: IntelManager.isPlayerInRangeOfCommRelay isn't the vanilla relay search, so another"
-                    + " patch or a game update changed it");
-            return patchedBytes;
-        } catch (RuntimeException failure) {
-            System.setProperty(STATUS_PROPERTY, "skipped after an error: " + failure);
-            return null;
-        }
+    Outcome patchTarget(byte[] classBytes) {
+        return Outcome.of(patch(classBytes), "patched IntelManager.isPlayerInRangeOfCommRelay",
+                "IntelManager.isPlayerInRangeOfCommRelay isn't the vanilla relay search, so another patch or a game"
+                        + " update changed it");
     }
 
     static byte[] patch(byte[] classBytes) {
-        ClassReader reader = new ClassReader(classBytes);
-        if (!VANILLA_CALLS.equals(rangeCheckCalls(reader))) {
+        if (!VANILLA_CALLS.equals(rangeCheckCalls(classBytes))) {
             return null;
         }
-        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
-        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
-            @Override
-            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
-                                             String[] exceptions) {
-                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
-                return isRangeCheck(name, descriptor) ? new RelaySearchRedirect(method) : method;
-            }
-        }, 0);
-        return writer.toByteArray();
+        return ClassPatching.rewrite(classBytes, ClassWriter.COMPUTE_MAXS, (name, descriptor, method) ->
+                isRangeCheck(name, descriptor) ? new RelaySearchRedirect(method) : method);
     }
 
-    static List<Call> rangeCheckCalls(ClassReader reader) {
+    static List<Call> rangeCheckCalls(byte[] classBytes) {
         List<Call> calls = new ArrayList<>();
-        reader.accept(new ClassVisitor(Opcodes.ASM9) {
-            @Override
-            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
-                                             String[] exceptions) {
-                if (!isRangeCheck(name, descriptor)) {
-                    return null;
-                }
-                return new MethodVisitor(Opcodes.ASM9) {
-                    @Override
-                    public void visitMethodInsn(int opcode, String owner, String methodName, String methodDescriptor,
-                                                boolean isInterface) {
-                        calls.add(callOf(opcode, owner, methodName, methodDescriptor));
-                    }
-                };
-            }
-        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        ClassPatching.scan(classBytes, (name, descriptor) -> !isRangeCheck(name, descriptor) ? null
+                : ClassPatching.callWatcher((opcode, owner, callName, callDescriptor) ->
+                        calls.add(callOf(opcode, owner, callName, callDescriptor))));
         return calls;
     }
 
@@ -106,43 +66,40 @@ public final class CommRelayPatch implements ClassFileTransformer {
     }
 
     private static Call callOf(int opcode, String owner, String name, String descriptor) {
-        if (opcode == Opcodes.INVOKESTATIC && GLOBAL_CLASS.equals(owner) && GET_SECTOR.equals(name)
-                && GET_SECTOR_DESCRIPTOR.equals(descriptor)) {
+        if (GET_SECTOR.matches(opcode, owner, name, descriptor)) {
             return Call.SECTOR;
         }
-        if (opcode == Opcodes.INVOKEINTERFACE && SECTOR_CLASS.equals(owner) && GET_PLAYER_FLEET.equals(name)
-                && GET_PLAYER_FLEET_DESCRIPTOR.equals(descriptor)) {
+        if (GET_PLAYER_FLEET.matches(opcode, owner, name, descriptor)) {
             return Call.PLAYER_FLEET;
         }
-        if (opcode == Opcodes.INVOKEVIRTUAL && TARGET_CLASS.equals(owner) && RELAY_SEARCH.equals(name)
-                && RELAY_SEARCH_DESCRIPTOR.equals(descriptor)) {
+        if (RELAY_SEARCH.matches(opcode, owner, name, descriptor)) {
             return Call.RELAY_SEARCH;
         }
         return Call.OTHER;
     }
 
-    private static final class RelaySearchRedirect extends MethodVisitor {
+    private static final class RelaySearchRedirect extends InstructionVisitor {
 
         RelaySearchRedirect(MethodVisitor target) {
-            super(Opcodes.ASM9, target);
+            super(target);
         }
 
         @Override
-        public void visitMethodInsn(int opcode, String owner, String name, String descriptor, boolean isInterface) {
-            switch (callOf(opcode, owner, name, descriptor)) {
+        void visitCall(Instruction call, boolean isInterface) {
+            switch (callOf(call.opcode, call.owner, call.name, call.descriptor)) {
                 case SECTOR:
-                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    emitVariable(Opcodes.ALOAD, 0);
                     break;
                 case PLAYER_FLEET:
-                    super.visitMethodInsn(Opcodes.INVOKESTATIC, HOOK_CLASS, FLEET_HOOK, FLEET_HOOK_DESCRIPTOR, false);
+                    emitCall(FLEET_HOOK);
                     break;
                 case RELAY_SEARCH:
-                    super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
-                    super.visitVarInsn(Opcodes.ALOAD, 0);
-                    super.visitMethodInsn(Opcodes.INVOKESTATIC, HOOK_CLASS, RELAY_HOOK, RELAY_HOOK_DESCRIPTOR, false);
+                    super.visitCall(call, isInterface);
+                    emitVariable(Opcodes.ALOAD, 0);
+                    emitCall(RELAY_HOOK);
                     break;
                 default:
-                    super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+                    super.visitCall(call, isInterface);
                     break;
             }
         }

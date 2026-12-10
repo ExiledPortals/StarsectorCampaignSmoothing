@@ -1,0 +1,59 @@
+package campaignsmoothing.patcher;
+
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+final class ClassPatching {
+
+    interface MethodRewriter {
+        MethodVisitor rewrite(String name, String descriptor, MethodVisitor method);
+    }
+
+    interface MethodScanner {
+        MethodVisitor scan(String name, String descriptor);
+    }
+
+    private ClassPatching() {
+    }
+
+    static byte[] rewrite(byte[] classBytes, int writerFlags, MethodRewriter rewriter) {
+        ClassReader reader = new ClassReader(classBytes);
+        ClassWriter writer = new ClassWriter(reader, writerFlags);
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                                             String[] exceptions) {
+                MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
+                return rewriter.rewrite(name, descriptor, method);
+            }
+        }, 0);
+        return writer.toByteArray();
+    }
+
+    static void scan(byte[] classBytes, MethodScanner scanner) {
+        new ClassReader(classBytes).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                                             String[] exceptions) {
+                return scanner.scan(name, descriptor);
+            }
+        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    static MethodVisitor callWatcher(CallListener listener) {
+        return new MethodVisitor(Opcodes.ASM9) {
+            @Override
+            public void visitMethodInsn(int opcode, String owner, String name, String descriptor,
+                                        boolean isInterface) {
+                listener.onCall(opcode, owner, name, descriptor);
+            }
+        };
+    }
+
+    interface CallListener {
+        void onCall(int opcode, String owner, String name, String descriptor);
+    }
+}

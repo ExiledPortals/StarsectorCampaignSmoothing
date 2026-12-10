@@ -1,6 +1,7 @@
 package campaignsmoothing.agent;
 
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.AsteroidAPI;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.JumpPointAPI;
 import com.fs.starfarer.api.campaign.LocationAPI;
@@ -9,8 +10,8 @@ import com.fs.starfarer.api.campaign.OrbitAPI;
 import com.fs.starfarer.api.campaign.SectorAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.ai.CampaignFleetAIAPI;
+import com.fs.starfarer.api.combat.ViewportAPI;
 import com.fs.starfarer.campaign.fleet.LogisticsModule;
-import java.util.Arrays;
 import org.lwjgl.util.vector.Vector2f;
 
 public final class DistantEntityHook {
@@ -20,73 +21,138 @@ public final class DistantEntityHook {
     public static final String INCLUDE_FLEETS_PROPERTY = "campaignsmoothing.distantEntities.includeFleets";
 
     static final float SKIPPED = -1f;
+    static final int MAX_STEPS_PER_UPDATE = 60;
+    static final float VIEW_MARGIN = 1000f;
     private static final float DEFAULT_NEAR_RANGE = 5000f;
 
-    private static final int STEPS_PER_UPDATE = Math.max(1, Integer.getInteger(STEPS_PER_UPDATE_PROPERTY, 1));
+    private static final int STEPS_PER_UPDATE = parseStepsPerUpdate(Integer.getInteger(STEPS_PER_UPDATE_PROPERTY, 1));
     private static final float NEAR_RANGE = parseNearRange(System.getProperty(NEAR_RANGE_PROPERTY));
-    private static final float[] PENDING_AMOUNT_BY_SLOT = new float[STEPS_PER_UPDATE];
+    private static final StaggerWindow WINDOW = new StaggerWindow(STEPS_PER_UPDATE);
+    private static final HeldTime ENTITY_TIME = new HeldTime();
+    private static final HeldTimeInLoopOrder ENTITY_TIME_IN_LOOP_ORDER = new HeldTimeInLoopOrder(ENTITY_TIME);
+    private static final HeldTime FLEET_AI_TIME = new HeldTime();
+    private static final HeldTime FLEET_LOGISTICS_DAYS = new HeldTime();
+    private static final DistanceChecks DISTANCE_CHECKS = new DistanceChecks();
     private static final ClassValue<Boolean> STAGGERED_TYPE = new ClassValue<>() {
         @Override
         protected Boolean computeValue(Class<?> type) {
-            return JumpPointAPI.class.isAssignableFrom(type) || NascentGravityWellAPI.class.isAssignableFrom(type);
+            return JumpPointAPI.class.isAssignableFrom(type) || NascentGravityWellAPI.class.isAssignableFrom(type)
+                    || AsteroidAPI.class.isAssignableFrom(type);
         }
     };
 
-    private static long stepIndex;
     private static boolean staggering;
-    private static int dueSlot;
-    private static float stepAmount;
-    private static float dueAmount;
+    private static boolean handingOverHeldTime;
+    private static boolean skippingBookkeeping;
+    private static int sectorIdentity;
     private static float playerX;
     private static float playerY;
-    private static float lastEntityAmount;
+    private static float nearRange = NEAR_RANGE;
+    private static SectorEntityToken steppedEntity;
+    private static float entityAmount;
+    private static SectorEntityToken advancingEntity;
 
     private DistantEntityHook() {
     }
 
     public static void beginLocationStep(LocationAPI location, float amount) {
         staggering = false;
-        if (STEPS_PER_UPDATE <= 1) {
+        handingOverHeldTime = false;
+        SectorAPI sector = STEPS_PER_UPDATE > 1 && location != null ? Global.getSector() : null;
+        if (sector == null || sector.isPaused()) {
             return;
         }
-        SectorAPI sector = Global.getSector();
-        if (sector == null || location == null || location != sector.getHyperspace() || sector.isPaused()) {
+        if (location != sector.getHyperspace()) {
+            handingOverHeldTime = ENTITY_TIME.isHoldingTime();
             return;
         }
-        CampaignFleetAPI player = sector.getPlayerFleet();
-        Vector2f playerLocation = player == null ? null : player.getLocation();
-        if (!(amount > 0f) || playerLocation == null || sector.isInFastAdvance()
-                || location != sector.getCurrentLocation() || player.getContainingLocation() != location) {
-            Arrays.fill(PENDING_AMOUNT_BY_SLOT, 0f);
+        forgetAnotherSave(sector);
+        DISTANCE_CHECKS.startReplay();
+        if (!(amount > 0f) || Float.isInfinite(amount) || !staggersIn(location, sector)) {
+            DISTANCE_CHECKS.discard();
+            ENTITY_TIME_IN_LOOP_ORDER.moveAllToOverflow();
+            handingOverHeldTime = ENTITY_TIME.isHoldingTime();
             return;
         }
-        for (int slot = 0; slot < STEPS_PER_UPDATE; slot++) {
-            PENDING_AMOUNT_BY_SLOT[slot] += amount;
+        boolean startsNewWindow = WINDOW.beginStep();
+        long step = WINDOW.currentStep();
+        ENTITY_TIME_IN_LOOP_ORDER.beginStep(step);
+        if (startsNewWindow) {
+            ENTITY_TIME.dropUnused(step);
+            FLEET_AI_TIME.dropUnused(step);
+            FLEET_LOGISTICS_DAYS.dropUnused(step);
         }
-        dueSlot = (int) (stepIndex++ % STEPS_PER_UPDATE);
-        dueAmount = PENDING_AMOUNT_BY_SLOT[dueSlot];
-        PENDING_AMOUNT_BY_SLOT[dueSlot] = 0f;
-        stepAmount = amount;
-        playerX = playerLocation.x;
-        playerY = playerLocation.y;
         staggering = true;
     }
 
-    public static void advanceEntity(SectorEntityToken entity, float amount) {
-        lastEntityAmount = staggering && STAGGERED_TYPE.get(entity.getClass()) ? amountFor(entity, amount) : amount;
-        if (lastEntityAmount != SKIPPED) {
-            entity.advance(lastEntityAmount);
+    public static void beginBookkeepingStep(LocationAPI location) {
+        skippingBookkeeping = false;
+        SectorAPI sector = hyperspaceSector(location);
+        if (sector == null) {
+            return;
+        }
+        skippingBookkeeping = !sector.isPaused() && staggersIn(location, sector);
+        if (skippingBookkeeping) {
+            DISTANCE_CHECKS.startRecording();
+        } else {
+            DISTANCE_CHECKS.discard();
         }
     }
 
-    public static void advanceOrbit(OrbitAPI orbit, float amount) {
-        if (lastEntityAmount != SKIPPED) {
-            orbit.advance(lastEntityAmount);
+    public static boolean skipsBookkeeping(SectorEntityToken entity) {
+        if (!skippingBookkeeping || !STAGGERED_TYPE.get(entity.getClass())) {
+            return false;
         }
+        boolean far = isFar(entity);
+        DISTANCE_CHECKS.remember(System.identityHashCode(entity), far);
+        return far;
+    }
+
+    public static boolean skipsEntityStep(SectorEntityToken entity, float amount) {
+        steppedEntity = entity;
+        if ((!staggering && !handingOverHeldTime) || !STAGGERED_TYPE.get(entity.getClass())) {
+            entityAmount = amount;
+            return false;
+        }
+        int identity = System.identityHashCode(entity);
+        if (!staggering) {
+            entityAmount = withHeldTime(entity, identity, amount, ENTITY_TIME);
+            return false;
+        }
+        int position = ENTITY_TIME_IN_LOOP_ORDER.visit(entity, identity);
+        if (isFarThisStep(entity, identity) && !WINDOW.isDue(identity)) {
+            ENTITY_TIME_IN_LOOP_ORDER.hold(position, amount);
+            steppedEntity = null;
+            entityAmount = SKIPPED;
+            return true;
+        }
+        entityAmount = amount + ENTITY_TIME_IN_LOOP_ORDER.release(position);
+        return false;
+    }
+
+    public static void advanceEntity(SectorEntityToken entity, float vanillaAmount) {
+        if (entity != steppedEntity || entityAmount == SKIPPED) {
+            entityAmount = vanillaAmount;
+        }
+        steppedEntity = null;
+        advancingEntity = entity;
+        try {
+            entity.advance(entityAmount);
+        } finally {
+            advancingEntity = null;
+        }
+        float timeTheVanillaLoopWontMoveItFor = entityAmount - vanillaAmount;
+        if (timeTheVanillaLoopWontMoveItFor > 0f) {
+            moveByVelocity(entity, timeTheVanillaLoopWontMoveItFor);
+        }
+    }
+
+    public static void advanceOrbit(OrbitAPI orbit, float vanillaAmount) {
+        orbit.advance(entityAmount);
     }
 
     public static void advanceFleetAi(CampaignFleetAIAPI ai, float amount, CampaignFleetAPI fleet) {
-        float fleetAmount = fleetAmountFor(fleet, amount);
+        float fleetAmount = fleetAmountFor(fleet, ai, amount, FLEET_AI_TIME);
         if (fleetAmount != SKIPPED) {
             ai.advance(fleetAmount);
         }
@@ -100,37 +166,122 @@ public final class DistantEntityHook {
     }
 
     static float logisticsDaysFor(CampaignFleetAPI fleet, float days) {
-        float fleetAmount = fleetAmountFor(fleet, stepAmount);
-        if (fleetAmount == SKIPPED) {
+        return fleetAmountFor(fleet, fleet, days, FLEET_LOGISTICS_DAYS);
+    }
+
+    private static float fleetAmountFor(CampaignFleetAPI fleet, Object holder, float amount, HeldTime heldTime) {
+        if (fleet != advancingEntity || (!staggering && !heldTime.isHoldingTime()) || fleet.isPlayerFleet()) {
+            return amount;
+        }
+        int identity = System.identityHashCode(holder);
+        if (!staggering) {
+            return withHeldTime(holder, identity, amount, heldTime);
+        }
+        boolean updatesEveryStep = fleet.getBattle() != null || fleet.wasSlowMoving();
+        return amountFor(holder, identity, amount, !updatesEveryStep && isFar(fleet), updatesEveryStep, heldTime);
+    }
+
+    private static float amountFor(Object holder, int identity, float amount, boolean far,
+                                   boolean updatesEveryStep, HeldTime heldTime) {
+        long step = WINDOW.currentStep();
+        int record = heldTime.find(holder, identity);
+        boolean catchesUpAfterUpdatingEveryStep = record != HeldTime.NOT_HELD
+                && heldTime.wasUpdatedEveryStepIn(record, step - 1);
+        if (far && !WINDOW.isDue(identity) && !catchesUpAfterUpdatingEveryStep) {
+            heldTime.hold(record != HeldTime.NOT_HELD ? record : heldTime.add(holder, identity), amount, step);
             return SKIPPED;
         }
-        return fleetAmount == stepAmount ? days : days * (fleetAmount / stepAmount);
+        if (updatesEveryStep) {
+            if (record == HeldTime.NOT_HELD) {
+                record = heldTime.add(holder, identity);
+            }
+            heldTime.markUpdatedEveryStep(record, step);
+        }
+        return record == HeldTime.NOT_HELD ? amount : amount + heldTime.release(record, step);
     }
 
-    static float fleetAmountFor(CampaignFleetAPI fleet, float amount) {
-        if (!staggering || fleet.isPlayerFleet() || fleet.getBattle() != null || fleet.wasSlowMoving()
-                || fleet.getContainingLocation() != Global.getSector().getCurrentLocation()) {
-            return amount;
-        }
-        return amountFor(fleet, amount);
+    private static float withHeldTime(Object holder, int identity, float amount, HeldTime heldTime) {
+        int record = heldTime.find(holder, identity);
+        return record == HeldTime.NOT_HELD ? amount : amount + heldTime.release(record);
     }
 
-    static float amountFor(SectorEntityToken entity, float amount) {
-        if (!staggering) {
-            return amount;
+    private static SectorAPI hyperspaceSector(LocationAPI location) {
+        if (STEPS_PER_UPDATE <= 1 || location == null) {
+            return null;
         }
+        SectorAPI sector = Global.getSector();
+        return sector != null && location == sector.getHyperspace() ? sector : null;
+    }
+
+    private static void forgetAnotherSave(SectorAPI sector) {
+        int identityOfThisSector = System.identityHashCode(sector);
+        if (identityOfThisSector == sectorIdentity) {
+            return;
+        }
+        sectorIdentity = identityOfThisSector;
+        WINDOW.reset();
+        ENTITY_TIME.forget();
+        ENTITY_TIME_IN_LOOP_ORDER.forget();
+        FLEET_AI_TIME.forget();
+        FLEET_LOGISTICS_DAYS.forget();
+    }
+
+    private static boolean staggersIn(LocationAPI location, SectorAPI sector) {
+        CampaignFleetAPI player = sector.getPlayerFleet();
+        Vector2f playerLocation = player == null ? null : player.getLocation();
+        if (playerLocation == null || sector.isInFastAdvance() || location != sector.getCurrentLocation()
+                || player.getContainingLocation() != location) {
+            return false;
+        }
+        playerX = playerLocation.x;
+        playerY = playerLocation.y;
+        nearRange = Math.max(NEAR_RANGE, reachOfTheView(sector.getViewport()));
+        return true;
+    }
+
+    private static float reachOfTheView(ViewportAPI viewport) {
+        if (viewport == null) {
+            return 0f;
+        }
+        float reach = (float) Math.hypot(viewport.getVisibleWidth() * 0.5f, viewport.getVisibleHeight() * 0.5f)
+                + VIEW_MARGIN;
+        Vector2f viewCentre = viewport.getCenter();
+        if (viewCentre != null) {
+            reach += (float) Math.hypot(viewCentre.x - playerX, viewCentre.y - playerY);
+        }
+        return Float.isFinite(reach) ? reach : 0f;
+    }
+
+    private static boolean isFarThisStep(SectorEntityToken entity, int identity) {
+        Boolean recalledFar = DISTANCE_CHECKS.recall(identity);
+        return recalledFar != null ? recalledFar : isFar(entity);
+    }
+
+    private static boolean isFar(SectorEntityToken entity) {
         Vector2f entityLocation = entity.getLocation();
         if (entityLocation == null) {
-            return amount;
+            return false;
         }
         float dx = entityLocation.x - playerX;
         float dy = entityLocation.y - playerY;
-        float nearReach = NEAR_RANGE + Math.max(0f, entity.getRadius());
-        if (dx * dx + dy * dy <= nearReach * nearReach) {
-            return amount;
+        float nearReach = nearRange + Math.max(0f, entity.getRadius());
+        return dx * dx + dy * dy > nearReach * nearReach;
+    }
+
+    private static void moveByVelocity(SectorEntityToken entity, float amount) {
+        Vector2f velocity = entity.getVelocity();
+        if (velocity == null || (velocity.x == 0f && velocity.y == 0f)) {
+            return;
         }
-        int slot = (System.identityHashCode(entity) & Integer.MAX_VALUE) % STEPS_PER_UPDATE;
-        return slot == dueSlot ? dueAmount : SKIPPED;
+        Vector2f entityLocation = entity.getLocation();
+        if (entityLocation != null) {
+            entityLocation.x += velocity.x * amount;
+            entityLocation.y += velocity.y * amount;
+        }
+    }
+
+    static int parseStepsPerUpdate(int stepsPerUpdate) {
+        return Math.max(1, Math.min(MAX_STEPS_PER_UPDATE, stepsPerUpdate));
     }
 
     static float parseNearRange(String value) {

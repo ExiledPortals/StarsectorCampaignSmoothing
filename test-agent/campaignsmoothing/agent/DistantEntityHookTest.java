@@ -1,6 +1,9 @@
 package campaignsmoothing.agent;
 
+import static campaignsmoothing.agent.Checks.check;
+
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.AsteroidAPI;
 import com.fs.starfarer.api.campaign.BattleAPI;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.CustomCampaignEntityAPI;
@@ -11,9 +14,14 @@ import com.fs.starfarer.api.campaign.OrbitAPI;
 import com.fs.starfarer.api.campaign.SectorAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.ai.CampaignFleetAIAPI;
+import com.fs.starfarer.api.combat.ViewportAPI;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import org.lwjgl.util.vector.Vector2f;
 
 public final class DistantEntityHookTest {
@@ -24,23 +32,29 @@ public final class DistantEntityHookTest {
     private static final float STEP = 0.1f;
     private static final float TOLERANCE = 0.0001f;
 
-    private static int failures;
     private static final LocationAPI HYPERSPACE = location("hyperspace");
     private static final LocationAPI STAR_SYSTEM = location("star system");
     private static LocationAPI currentLocation;
     private static LocationAPI playerFleetLocation;
     private static boolean fastAdvance;
+    private static boolean paused;
+    private static final Vector2f PLAYER_POSITION = new Vector2f();
+    private static CampaignFleetAPI playerFleet;
+    private static ViewportAPI viewport;
 
     private static final class Entity {
         final SectorEntityToken token;
         final OrbitAPI orbit;
+        final Vector2f entityLocation;
+        final Vector2f velocity = new Vector2f();
         int advanceCalls;
         float advancedAmount;
         int orbitCalls;
         float orbitAmount;
+        int locationReads;
 
         Entity(Class<? extends SectorEntityToken> type, float x, float radius) {
-            Vector2f entityLocation = new Vector2f(x, 0f);
+            entityLocation = new Vector2f(x, 0f);
             token = stub(type, type.getSimpleName(), (methodName, args) -> {
                 switch (methodName) {
                     case "advance":
@@ -48,9 +62,12 @@ public final class DistantEntityHookTest {
                         advancedAmount += (Float) args[0];
                         return null;
                     case "getLocation":
+                        locationReads++;
                         return entityLocation;
                     case "getRadius":
                         return radius;
+                    case "getVelocity":
+                        return velocity;
                     default:
                         return null;
                 }
@@ -63,21 +80,36 @@ public final class DistantEntityHookTest {
                 return null;
             });
         }
+
+        void step(float amount) {
+            if (DistantEntityHook.skipsEntityStep(token, amount)) {
+                return;
+            }
+            DistantEntityHook.advanceEntity(token, amount);
+            DistantEntityHook.advanceOrbit(orbit, amount);
+            entityLocation.x += velocity.x * amount;
+            entityLocation.y += velocity.y * amount;
+        }
     }
 
     private static final class Fleet {
         final CampaignFleetAPI api;
-        final CampaignFleetAIAPI ai;
+        CampaignFleetAIAPI ai;
         int aiCalls;
         float aiAmount;
         float logisticsDays;
+        final Vector2f fleetLocation;
         LocationAPI location = HYPERSPACE;
         boolean slowMoving;
+        boolean aiSwitchedOff;
 
         Fleet(float x, boolean player, BattleAPI battle) {
-            Vector2f fleetLocation = new Vector2f(x, 0f);
+            fleetLocation = new Vector2f(x, 0f);
             api = stub(CampaignFleetAPI.class, "fleet", (methodName, args) -> {
                 switch (methodName) {
+                    case "advance":
+                        runAiAndLogistics((Float) args[0]);
+                        return null;
                     case "getLocation":
                         return fleetLocation;
                     case "isPlayerFleet":
@@ -92,7 +124,15 @@ public final class DistantEntityHookTest {
                         return null;
                 }
             });
-            ai = stub(CampaignFleetAIAPI.class, "fleet ai", (methodName, args) -> {
+            ai = countingAi();
+        }
+
+        void replaceAi() {
+            ai = countingAi();
+        }
+
+        private CampaignFleetAIAPI countingAi() {
+            return stub(CampaignFleetAIAPI.class, "fleet ai", (methodName, args) -> {
                 if (methodName.equals("advance")) {
                     aiCalls++;
                     aiAmount += (Float) args[0];
@@ -102,7 +142,15 @@ public final class DistantEntityHookTest {
         }
 
         void advance(float amount) {
-            DistantEntityHook.advanceFleetAi(ai, amount, api);
+            if (!DistantEntityHook.skipsEntityStep(api, amount)) {
+                DistantEntityHook.advanceEntity(api, amount);
+            }
+        }
+
+        void runAiAndLogistics(float amount) {
+            if (!aiSwitchedOff) {
+                DistantEntityHook.advanceFleetAi(ai, amount, api);
+            }
             float days = DistantEntityHook.logisticsDaysFor(api, amount / 10f);
             if (days != DistantEntityHook.SKIPPED) {
                 logisticsDays += days;
@@ -121,35 +169,25 @@ public final class DistantEntityHookTest {
                     + " -D" + DistantEntityHook.NEAR_RANGE_PROPERTY + "=" + NEAR_RANGE);
             System.exit(1);
         }
-        Vector2f playerPosition = new Vector2f(0f, 0f);
-        CampaignFleetAPI playerFleet = stub(CampaignFleetAPI.class, "player fleet", (methodName, methodArgs) -> {
+        playerFleet = stub(CampaignFleetAPI.class, "player fleet", (methodName, methodArgs) -> {
             switch (methodName) {
                 case "getLocation":
-                    return playerPosition;
+                    return PLAYER_POSITION;
                 case "getContainingLocation":
                     return playerFleetLocation;
                 default:
                     return null;
             }
         });
-        Global.setSector(stub(SectorAPI.class, "sector", (methodName, methodArgs) -> {
-            switch (methodName) {
-                case "getHyperspace":
-                    return HYPERSPACE;
-                case "getCurrentLocation":
-                    return currentLocation;
-                case "getPlayerFleet":
-                    return playerFleet;
-                case "isInFastAdvance":
-                    return fastAdvance;
-                default:
-                    return null;
-            }
-        }));
 
         distantJumpPointsAdvanceOncePerUpdateWithAllTheirTime();
         distantJumpPointsSpreadOverTheSteps();
         distantGravityWellsAreStaggered();
+        distantAsteroidsAreStaggered();
+        skippedObjectsStillMoveByTheirVelocity();
+        objectsLeavingRangeGetNoTimeTwice();
+        objectsEnteringRangeGetTheTimeTheySkipped();
+        fleetsCrossingTheRangeGetTheirTimeOnce();
         nearJumpPointsAdvanceEveryStep();
         largeObjectsCountAsNearByTheirEdge();
         orbitsFollowTheirObject();
@@ -159,12 +197,31 @@ public final class DistantEntityHookTest {
         nothingIsStaggeredInStarSystems();
         nothingIsStaggeredWhileThePlayerIsElsewhere();
         nothingIsStaggeredDuringFastAdvance();
+        distantStaggeredObjectsSkipTheirBookkeeping();
+        theUpdateLoopReusesTheBookkeepingDistanceChecks();
+        fleetsStartingOrStoppingToGoSlowGetTheirTimeOnce();
+        distanceChecksStayRightWhenTheUpdateLoopSeesFewerObjects();
+        skippedObjectsDontReadTheirPositionAgain();
+        bookkeepingRunsWhilePaused();
+        objectsOnScreenAreNeverStaggered();
+        newObjectsNearThePlayerGetOneStep();
+        fleetsAdvancedOutsideTheLocationLoopGetTheAmountTheyAreGiven();
+        fleetsUpdateOnTheStepAfterTheyStopGoingSlow();
+        timeHeldWhenStaggeringStopsIsHandedOverAtTheNextUpdate();
+        distantObjectsGetEveryStepFromTheirFirstOne();
+        fleetsLeavingHyperspaceGetTheTimeTheyWereOwed();
+        fleetsWhoseAiIsSwitchedOffGetNoAiTimeForThoseSteps();
+        objectsSharingAnIdentityHoldTheirOwnTime();
+        heldTimeSurvivesTheTableGrowing();
+        aReplacedFleetAiGetsNoTimeHeldForTheOldOne();
+        heldTimeFollowsObjectsWhenTheLoopChanges();
+        asteroidsMovedIntoAStarSystemGetTheTimeTheyHeld();
+        anotherSaveStartsWithNoHeldTime();
+        stepsPerUpdateIsCapped();
+        anInfiniteStepIsNotStaggered();
+        bookkeepingRunsOutsideHyperspaceAndWhileThePlayerIsElsewhere();
 
-        if (failures > 0) {
-            System.out.println(failures + " check(s) failed");
-            System.exit(1);
-        }
-        System.out.println("All distant entity hook checks passed");
+        Checks.finish("distant entity hook");
     }
 
     private static void distantJumpPointsAdvanceOncePerUpdateWithAllTheirTime() {
@@ -205,6 +262,114 @@ public final class DistantEntityHookTest {
         Entity gravityWell = new Entity(NascentGravityWellAPI.class, FAR, 0f);
         stepHyperspace(List.of(gravityWell), List.of(), STEPS_PER_UPDATE * 2);
         check(gravityWell.advanceCalls == 2, "distant gravity well advanced once per update");
+    }
+
+    private static void distantAsteroidsAreStaggered() {
+        reset();
+        Entity asteroid = new Entity(AsteroidAPI.class, FAR, 0f);
+        stepHyperspace(List.of(asteroid), List.of(), STEPS_PER_UPDATE * 2);
+        check(asteroid.advanceCalls == 2, "distant asteroid advanced once per update");
+    }
+
+    private static void skippedObjectsStillMoveByTheirVelocity() {
+        reset();
+        Entity jumpPoint = farJumpPoint();
+        jumpPoint.velocity.set(5f, -2f);
+        int steps = STEPS_PER_UPDATE * 3;
+        stepHyperspace(List.of(jumpPoint), List.of(), steps);
+        check(jumpPoint.advanceCalls == 3, "drifting distant jump point is still staggered");
+        check(Math.abs(jumpPoint.entityLocation.x - (FAR + 5f * jumpPoint.advancedAmount)) < TOLERANCE
+                        && Math.abs(jumpPoint.entityLocation.y + 2f * jumpPoint.advancedAmount) < TOLERANCE,
+                "distant jump point moved by its velocity for all the time it received, got "
+                        + jumpPoint.entityLocation + " after " + jumpPoint.advancedAmount + " s");
+        jumpPoint.entityLocation.x = NEAR_RANGE - 1f;
+        float xBefore = jumpPoint.entityLocation.x;
+        float advancedBefore = jumpPoint.advancedAmount;
+        stepHyperspace(List.of(jumpPoint), List.of(), 1);
+        check(Math.abs(jumpPoint.entityLocation.x - xBefore - 5f * (jumpPoint.advancedAmount - advancedBefore))
+                        < TOLERANCE,
+                "jump point coming into range moves for the time it catches up on");
+    }
+
+    private static void objectsLeavingRangeGetNoTimeTwice() {
+        reset();
+        Entity jumpPoint = new Entity(JumpPointAPI.class, NEAR_RANGE - 1f, 0f);
+        int steps = 0;
+        for (int nearSteps = 1; nearSteps < STEPS_PER_UPDATE * 2; nearSteps++) {
+            jumpPoint.entityLocation.x = NEAR_RANGE - 1f;
+            stepHyperspace(List.of(jumpPoint), List.of(), nearSteps);
+            jumpPoint.entityLocation.x = FAR;
+            stepHyperspace(List.of(jumpPoint), List.of(), STEPS_PER_UPDATE);
+            steps += nearSteps + STEPS_PER_UPDATE;
+        }
+        float elapsed = STEP * steps;
+        check(jumpPoint.advancedAmount <= elapsed + TOLERANCE,
+                "jump point moving out of range never receives time twice, got " + jumpPoint.advancedAmount
+                        + " of " + elapsed);
+        check(elapsed - jumpPoint.advancedAmount < STEP * STEPS_PER_UPDATE,
+                "jump point moving out of range holds back at most one update of time, got "
+                        + jumpPoint.advancedAmount + " of " + elapsed);
+    }
+
+    private static void objectsEnteringRangeGetTheTimeTheySkipped() {
+        reset();
+        Entity jumpPoint = new Entity(JumpPointAPI.class, NEAR_RANGE - 1f, 0f);
+        stepHyperspace(List.of(jumpPoint), List.of(), 1);
+        int steps = 1;
+        for (int farSteps = 1; farSteps < STEPS_PER_UPDATE * 2; farSteps++) {
+            jumpPoint.entityLocation.x = FAR;
+            stepHyperspace(List.of(jumpPoint), List.of(), farSteps);
+            jumpPoint.entityLocation.x = NEAR_RANGE - 1f;
+            stepHyperspace(List.of(jumpPoint), List.of(), 1);
+            steps += farSteps + 1;
+            float elapsed = STEP * steps;
+            check(Math.abs(jumpPoint.advancedAmount - elapsed) < TOLERANCE,
+                    "jump point coming into range catches up on the time it skipped, got "
+                            + jumpPoint.advancedAmount + " of " + elapsed);
+        }
+    }
+
+    private static void fleetsCrossingTheRangeGetTheirTimeOnce() {
+        reset();
+        Fleet fleet = new Fleet(NEAR_RANGE - 1f, false, null);
+        int steps = 0;
+        for (int round = 1; round < STEPS_PER_UPDATE * 2; round++) {
+            fleet.api.getLocation().x = NEAR_RANGE - 1f;
+            stepHyperspace(List.of(), List.of(fleet), round);
+            fleet.api.getLocation().x = FAR;
+            stepHyperspace(List.of(), List.of(fleet), STEPS_PER_UPDATE);
+            steps += round + STEPS_PER_UPDATE;
+        }
+        fleet.api.getLocation().x = NEAR_RANGE - 1f;
+        stepHyperspace(List.of(), List.of(fleet), 1);
+        steps++;
+        float elapsed = STEP * steps;
+        check(Math.abs(fleet.aiAmount - elapsed) < TOLERANCE,
+                "fleet AI crossing the range receives each second once, got " + fleet.aiAmount + " of " + elapsed);
+        check(Math.abs(fleet.logisticsDays - elapsed / 10f) < TOLERANCE,
+                "fleet logistics crossing the range receives each day once, got " + fleet.logisticsDays);
+    }
+
+    private static void fleetsStartingOrStoppingToGoSlowGetTheirTimeOnce() {
+        reset();
+        Fleet fleet = new Fleet(FAR, false, null);
+        int steps = 0;
+        for (int round = 1; round < STEPS_PER_UPDATE * 2; round++) {
+            fleet.slowMoving = true;
+            stepHyperspace(List.of(), List.of(fleet), round);
+            fleet.slowMoving = false;
+            stepHyperspace(List.of(), List.of(fleet), STEPS_PER_UPDATE + round % 3);
+            steps += round + STEPS_PER_UPDATE + round % 3;
+        }
+        fleet.slowMoving = true;
+        stepHyperspace(List.of(), List.of(fleet), 1);
+        steps++;
+        float elapsed = STEP * steps;
+        check(Math.abs(fleet.aiAmount - elapsed) < TOLERANCE,
+                "distant fleet starting and stopping to go slow receives each second once, got " + fleet.aiAmount
+                        + " of " + elapsed);
+        check(Math.abs(fleet.logisticsDays - elapsed / 10f) < TOLERANCE,
+                "distant fleet starting and stopping to go slow receives each day once, got " + fleet.logisticsDays);
     }
 
     private static void nearJumpPointsAdvanceEveryStep() {
@@ -251,8 +416,13 @@ public final class DistantEntityHookTest {
         float elapsed = STEP * STEPS_PER_UPDATE * 25;
         check(elapsed - fleet.aiAmount < STEP * STEPS_PER_UPDATE && fleet.aiAmount <= elapsed + TOLERANCE,
                 "distant fleet AI received the skipped time, got " + fleet.aiAmount + " of " + elapsed);
-        check(Math.abs(fleet.logisticsDays - fleet.aiAmount / 10f) < TOLERANCE,
-                "distant fleet logistics received the same share of time in days, got " + fleet.logisticsDays);
+        fleet.fleetLocation.x = 0f;
+        stepHyperspace(List.of(), List.of(fleet), 1);
+        float elapsedWhenNear = elapsed + STEP;
+        check(Math.abs(fleet.aiAmount - elapsedWhenNear) < TOLERANCE
+                        && Math.abs(fleet.logisticsDays * 10f - elapsedWhenNear) < TOLERANCE,
+                "distant fleet AI and logistics each get all their time once the fleet comes near, got "
+                        + fleet.aiAmount + " seconds and " + fleet.logisticsDays + " days");
     }
 
     private static void thePlayerFleetAndFleetsInBattleOrGoingSlowUpdateEveryStep() {
@@ -278,7 +448,7 @@ public final class DistantEntityHookTest {
         fleet.location = STAR_SYSTEM;
         for (int step = 0; step < STEPS_PER_UPDATE; step++) {
             DistantEntityHook.beginLocationStep(STAR_SYSTEM, STEP);
-            DistantEntityHook.advanceEntity(jumpPoint.token, STEP);
+            jumpPoint.step(STEP);
             fleet.advance(STEP);
         }
         check(jumpPoint.advanceCalls == STEPS_PER_UPDATE, "star system jump point advanced every step");
@@ -305,12 +475,433 @@ public final class DistantEntityHookTest {
         check(jumpPoint.advanceCalls == STEPS_PER_UPDATE, "jump point advanced every step during fast advance");
     }
 
+    private static void distantStaggeredObjectsSkipTheirBookkeeping() {
+        reset();
+        DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+        check(DistantEntityHook.skipsBookkeeping(farJumpPoint().token), "distant jump point skips its bookkeeping");
+        check(DistantEntityHook.skipsBookkeeping(new Entity(AsteroidAPI.class, FAR, 0f).token),
+                "distant asteroid skips its bookkeeping");
+        check(!DistantEntityHook.skipsBookkeeping(new Entity(JumpPointAPI.class, NEAR_RANGE - 1f, 0f).token),
+                "nearby jump point keeps its bookkeeping");
+        check(!DistantEntityHook.skipsBookkeeping(new Entity(CustomCampaignEntityAPI.class, FAR, 0f).token),
+                "distant custom entity keeps its bookkeeping");
+        check(!DistantEntityHook.skipsBookkeeping(new Entity(CampaignFleetAPI.class, FAR, 0f).token),
+                "distant fleet keeps its bookkeeping");
+    }
+
+    private static void theUpdateLoopReusesTheBookkeepingDistanceChecks() {
+        reset();
+        Entity far = farJumpPoint();
+        Entity near = new Entity(JumpPointAPI.class, NEAR_RANGE - 1f, 0f);
+        int steps = STEPS_PER_UPDATE * 3;
+        stepHyperspaceWithBookkeeping(List.of(far, near), List.of(far, near), steps);
+        check(far.locationReads == steps, "distant jump point's position is read once per step, got "
+                + far.locationReads + " reads over " + steps + " steps");
+        check(far.advanceCalls == 3, "distant jump point is still staggered when the checks are reused");
+        check(near.advanceCalls == steps, "nearby jump point still advances every step when the checks are reused");
+    }
+
+    private static void distanceChecksStayRightWhenTheUpdateLoopSeesFewerObjects() {
+        reset();
+        Entity first = farJumpPoint();
+        Entity expired = farJumpPoint();
+        Entity near = new Entity(JumpPointAPI.class, NEAR_RANGE - 1f, 0f);
+        Entity last = farJumpPoint();
+        int steps = STEPS_PER_UPDATE * 2;
+        stepHyperspaceWithBookkeeping(List.of(first, expired, near, last), List.of(first, near, last), steps);
+        check(near.advanceCalls == steps, "nearby jump point after a missing object still advances every step");
+        check(first.advanceCalls == 2 && last.advanceCalls == 2,
+                "distant jump points around a missing object are still staggered");
+        check(last.locationReads == steps, "the reuse picks up again after a missing object, got "
+                + last.locationReads + " reads over " + steps + " steps");
+    }
+
+    private static void skippedObjectsDontReadTheirPositionAgain() {
+        reset();
+        Entity jumpPoint = farJumpPoint();
+        int steps = STEPS_PER_UPDATE * 2;
+        stepHyperspace(List.of(jumpPoint), List.of(), steps);
+        check(jumpPoint.locationReads == steps, "a standing distant jump point reads its position once per step, got "
+                + jumpPoint.locationReads);
+    }
+
+    private static void objectsOnScreenAreNeverStaggered() {
+        reset();
+        float screenCorner = (float) Math.hypot(NEAR_RANGE * 2f, NEAR_RANGE);
+        viewport = viewportOf(NEAR_RANGE * 4f, NEAR_RANGE * 2f);
+        Entity inTheCorner = new Entity(AsteroidAPI.class, screenCorner, 0f);
+        Entity pastTheMargin = new Entity(AsteroidAPI.class, screenCorner + DistantEntityHook.VIEW_MARGIN + 1f, 0f);
+        int steps = STEPS_PER_UPDATE * 2;
+        stepHyperspace(List.of(inTheCorner, pastTheMargin), List.of(), steps);
+        check(inTheCorner.advanceCalls == steps, "an asteroid in the corner of a zoomed-out view advances every step");
+        check(pastTheMargin.advanceCalls == 2, "an asteroid past the view's margin is still staggered");
+        viewport.getCenter().set(NEAR_RANGE * 3f, 0f);
+        Entity aheadOfTheView = new Entity(AsteroidAPI.class, NEAR_RANGE * 3f + screenCorner, 0f);
+        stepHyperspace(List.of(aheadOfTheView), List.of(), steps);
+        check(aheadOfTheView.advanceCalls == steps, "an object at the edge of a view panned away from the fleet"
+                + " advances every step");
+    }
+
+    private static void newObjectsNearThePlayerGetOneStep() {
+        reset();
+        stepHyperspace(List.of(), List.of(), STEPS_PER_UPDATE * 2 + 1);
+        Entity arrival = new Entity(JumpPointAPI.class, NEAR_RANGE - 1f, 0f);
+        Fleet arrivingFleet = new Fleet(NEAR_RANGE - 1f, false, null);
+        stepHyperspace(List.of(arrival), List.of(arrivingFleet), 1);
+        check(Math.abs(arrival.advancedAmount - STEP) < TOLERANCE,
+                "a jump point appearing near the player gets one step, got " + arrival.advancedAmount);
+        check(Math.abs(arrivingFleet.aiAmount - STEP) < TOLERANCE
+                        && Math.abs(arrivingFleet.logisticsDays - STEP / 10f) < TOLERANCE,
+                "a fleet arriving near the player gets one step, got " + arrivingFleet.aiAmount);
+    }
+
+    private static void fleetsAdvancedOutsideTheLocationLoopGetTheAmountTheyAreGiven() {
+        reset();
+        Fleet near = new Fleet(NEAR_RANGE - 1f, false, null);
+        Fleet far = new Fleet(FAR, false, null);
+        int steps = STEPS_PER_UPDATE * 2;
+        for (int step = 0; step < steps; step++) {
+            stepHyperspace(List.of(), List.of(near, far), 1);
+            near.api.advance(STEP);
+            far.api.advance(STEP);
+        }
+        float elapsedInTheLoop = STEP * steps;
+        check(Math.abs(near.aiAmount - elapsedInTheLoop * 2f) < TOLERANCE,
+                "a script advancing a nearby fleet after the loop adds its own amount, got " + near.aiAmount);
+        check(far.aiCalls == 2 + steps && far.aiAmount <= elapsedInTheLoop * 2f + TOLERANCE,
+                "a script advancing a distant fleet after the loop runs its AI every time, got " + far.aiCalls);
+    }
+
+    private static void fleetsUpdateOnTheStepAfterTheyStopGoingSlow() {
+        reset();
+        Fleet fleet = new Fleet(FAR, false, null);
+        fleet.slowMoving = true;
+        stepHyperspace(List.of(), List.of(fleet), STEPS_PER_UPDATE + 1);
+        fleet.slowMoving = false;
+        int callsBefore = fleet.aiCalls;
+        stepHyperspace(List.of(), List.of(fleet), 1);
+        check(fleet.aiCalls == callsBefore + 1, "a distant fleet's AI runs on the step after it stops going slow");
+        stepHyperspace(List.of(), List.of(fleet), STEPS_PER_UPDATE - 1);
+        check(fleet.aiCalls <= callsBefore + 2, "the fleet is staggered again after that step, got "
+                + (fleet.aiCalls - callsBefore) + " updates");
+    }
+
+    private static void timeHeldWhenStaggeringStopsIsHandedOverAtTheNextUpdate() {
+        reset();
+        Entity jumpPoint = farJumpPoint();
+        int staggeredSteps = 0;
+        int vanillaSteps = 0;
+        for (int round = 1; round <= STEPS_PER_UPDATE * 2; round++) {
+            stepHyperspace(List.of(jumpPoint), List.of(), round);
+            staggeredSteps += round;
+            fastAdvance = true;
+            stepHyperspace(List.of(jumpPoint), List.of(), 3);
+            vanillaSteps += 3;
+            fastAdvance = false;
+        }
+        stepHyperspace(List.of(jumpPoint), List.of(), STEPS_PER_UPDATE + 1);
+        staggeredSteps += STEPS_PER_UPDATE + 1;
+        fastAdvance = true;
+        stepHyperspace(List.of(jumpPoint), List.of(), 1);
+        vanillaSteps++;
+        float elapsed = STEP * (staggeredSteps + vanillaSteps);
+        check(Math.abs(jumpPoint.advancedAmount - elapsed) < TOLERANCE,
+                "a distant jump point gets the time it held at its first update after staggering stops, got "
+                        + jumpPoint.advancedAmount + " of " + elapsed);
+    }
+
+    private static void distantObjectsGetEveryStepFromTheirFirstOne() {
+        reset();
+        List<Entity> jumpPoints = new ArrayList<>();
+        for (int index = 0; index < 40; index++) {
+            jumpPoints.add(farJumpPoint());
+        }
+        int farSteps = STEPS_PER_UPDATE * 2 + 1;
+        stepHyperspace(jumpPoints, List.of(), farSteps);
+        for (Entity jumpPoint : jumpPoints) {
+            jumpPoint.entityLocation.x = 0f;
+        }
+        stepHyperspace(jumpPoints, List.of(), 1);
+        float elapsed = STEP * (farSteps + 1);
+        int shortCount = 0;
+        for (Entity jumpPoint : jumpPoints) {
+            if (Math.abs(jumpPoint.advancedAmount - elapsed) > TOLERANCE) {
+                shortCount++;
+            }
+        }
+        check(shortCount == 0, "distant jump points get every step's time from the first step they were seen, "
+                + shortCount + " of 40 didn't");
+    }
+
+    private static void fleetsLeavingHyperspaceGetTheTimeTheyWereOwed() {
+        reset();
+        List<Fleet> fleets = new ArrayList<>();
+        for (int index = 0; index < 10; index++) {
+            fleets.add(new Fleet(FAR, false, null));
+        }
+        int hyperspaceSteps = STEPS_PER_UPDATE * 2 + 1;
+        stepHyperspace(List.of(), fleets, hyperspaceSteps);
+        DistantEntityHook.beginLocationStep(STAR_SYSTEM, STEP);
+        for (Fleet fleet : fleets) {
+            fleet.location = STAR_SYSTEM;
+            fleet.advance(STEP);
+        }
+        float elapsed = STEP * (hyperspaceSteps + 1);
+        int shortCount = 0;
+        for (Fleet fleet : fleets) {
+            if (Math.abs(fleet.aiAmount - elapsed) > TOLERANCE
+                    || Math.abs(fleet.logisticsDays * 10f - elapsed) > TOLERANCE) {
+                shortCount++;
+            }
+        }
+        check(shortCount == 0, "fleets jumping out of hyperspace get the time they were owed at their next update, "
+                + shortCount + " of 10 didn't");
+    }
+
+    private static void fleetsWhoseAiIsSwitchedOffGetNoAiTimeForThoseSteps() {
+        reset();
+        List<Fleet> fleets = new ArrayList<>();
+        for (int index = 0; index < 10; index++) {
+            fleets.add(new Fleet(FAR, false, null));
+        }
+        stepHyperspace(List.of(), fleets, 3);
+        fleets.forEach(fleet -> fleet.aiSwitchedOff = true);
+        stepHyperspace(List.of(), fleets, 3);
+        fleets.forEach(fleet -> fleet.aiSwitchedOff = false);
+        stepHyperspace(List.of(), fleets, 2);
+        fleets.forEach(fleet -> fleet.fleetLocation.x = 0f);
+        stepHyperspace(List.of(), fleets, 1);
+        int wrong = 0;
+        for (Fleet fleet : fleets) {
+            if (Math.abs(fleet.aiAmount - STEP * 6) > TOLERANCE
+                    || Math.abs(fleet.logisticsDays * 10f - STEP * 9) > TOLERANCE) {
+                wrong++;
+            }
+        }
+        check(wrong == 0, "a fleet gets no AI time for steps its AI was switched off, " + wrong + " of 10 did");
+    }
+
+    private static void heldTimeFollowsObjectsWhenTheLoopChanges() {
+        reset();
+        Random random = new Random(7);
+        List<Entity> inHyperspace = new ArrayList<>();
+        List<Entity> elsewhere = new ArrayList<>();
+        Map<Entity, Integer> stepsSeen = new HashMap<>();
+        for (int index = 0; index < 40; index++) {
+            inHyperspace.add(farJumpPoint());
+        }
+        List<Entity> everLeft = new ArrayList<>();
+        int behindByMoreThanAnUpdate = 0;
+        for (int step = 0; step < 200; step++) {
+            int change = random.nextInt(7);
+            if (change == 0 && !inHyperspace.isEmpty()) {
+                Entity leaving = inHyperspace.remove(random.nextInt(inHyperspace.size()));
+                elsewhere.add(leaving);
+                everLeft.add(leaving);
+            } else if (change == 1) {
+                inHyperspace.add(random.nextInt(inHyperspace.size() + 1), farJumpPoint());
+            } else if (change == 2 && !elsewhere.isEmpty()) {
+                inHyperspace.add(random.nextInt(inHyperspace.size() + 1),
+                        elsewhere.remove(random.nextInt(elsewhere.size())));
+            } else if (change == 3 && inHyperspace.size() >= 2) {
+                Collections.swap(inHyperspace, random.nextInt(inHyperspace.size()),
+                        random.nextInt(inHyperspace.size()));
+            } else if (change == 4 && inHyperspace.size() > 6) {
+                int blockStart = random.nextInt(inHyperspace.size() - 6);
+                List<Entity> block = new ArrayList<>(inHyperspace.subList(blockStart, blockStart + 6));
+                inHyperspace.removeAll(block);
+                Collections.reverse(block);
+                inHyperspace.addAll(random.nextInt(inHyperspace.size() + 1), block);
+            }
+            stepHyperspace(inHyperspace, List.of(), 1);
+            inHyperspace.forEach(entity -> stepsSeen.merge(entity, 1, Integer::sum));
+            for (Entity entity : inHyperspace) {
+                if (!everLeft.contains(entity) && STEP * stepsSeen.get(entity) - entity.advancedAmount > STEP * (STEPS_PER_UPDATE - 1) + TOLERANCE) {
+                    behindByMoreThanAnUpdate++;
+                }
+            }
+        }
+        check(behindByMoreThanAnUpdate == 0, "objects reordered in the loop never fall more than one update behind, "
+                + behindByMoreThanAnUpdate + " times one did");
+        fastAdvance = true;
+        stepHyperspace(inHyperspace, List.of(), 1);
+        inHyperspace.forEach(entity -> stepsSeen.merge(entity, 1, Integer::sum));
+        DistantEntityHook.beginLocationStep(STAR_SYSTEM, STEP);
+        for (Entity entity : elsewhere) {
+            entity.step(STEP);
+            stepsSeen.merge(entity, 1, Integer::sum);
+        }
+        int wrong = 0;
+        for (Map.Entry<Entity, Integer> seen : stepsSeen.entrySet()) {
+            if (Math.abs(seen.getKey().advancedAmount - STEP * seen.getValue()) > TOLERANCE * 10) {
+                wrong++;
+            }
+        }
+        check(wrong == 0, "objects added, removed, returned and reordered in the loop each get exactly their own time, "
+                + wrong + " of " + stepsSeen.size() + " didn't");
+    }
+
+    private static void aReplacedFleetAiGetsNoTimeHeldForTheOldOne() {
+        reset();
+        List<Fleet> fleets = new ArrayList<>();
+        for (int index = 0; index < 10; index++) {
+            fleets.add(new Fleet(FAR, false, null));
+        }
+        stepHyperspace(List.of(), fleets, STEPS_PER_UPDATE * 2 + 1);
+        float[] aiTimeBeforeReplacing = new float[fleets.size()];
+        for (int index = 0; index < fleets.size(); index++) {
+            aiTimeBeforeReplacing[index] = fleets.get(index).aiAmount;
+            fleets.get(index).replaceAi();
+            fleets.get(index).fleetLocation.x = 0f;
+        }
+        stepHyperspace(List.of(), fleets, 1);
+        int wrong = 0;
+        for (int index = 0; index < fleets.size(); index++) {
+            if (Math.abs(fleets.get(index).aiAmount - aiTimeBeforeReplacing[index] - STEP) > TOLERANCE) {
+                wrong++;
+            }
+        }
+        check(wrong == 0, "a fleet's new AI gets only its own steps, not time held for the AI it replaced, "
+                + wrong + " of 10 didn't");
+    }
+
+    private static void asteroidsMovedIntoAStarSystemGetTheTimeTheyHeld() {
+        reset();
+        List<Entity> asteroids = new ArrayList<>();
+        for (int index = 0; index < 10; index++) {
+            asteroids.add(new Entity(AsteroidAPI.class, FAR, 0f));
+        }
+        int hyperspaceSteps = STEPS_PER_UPDATE * 2 + 1;
+        stepHyperspace(asteroids, List.of(), hyperspaceSteps);
+        int starSystemSteps = 3;
+        for (int step = 0; step < starSystemSteps; step++) {
+            DistantEntityHook.beginLocationStep(STAR_SYSTEM, STEP);
+            for (Entity asteroid : asteroids) {
+                asteroid.step(STEP);
+            }
+            stepHyperspace(List.of(), List.of(), 1);
+        }
+        float elapsed = STEP * (hyperspaceSteps + starSystemSteps);
+        int wrong = 0;
+        for (Entity asteroid : asteroids) {
+            if (Math.abs(asteroid.advancedAmount - elapsed) > TOLERANCE) {
+                wrong++;
+            }
+        }
+        check(wrong == 0, "asteroids moved from hyperspace into a star system get the time they held there, "
+                + wrong + " of 10 didn't");
+    }
+
+    private static void objectsSharingAnIdentityHoldTheirOwnTime() {
+        HeldTime heldTime = new HeldTime();
+        Object first = new Object();
+        Object second = new Object();
+        int sharedIdentity = 42;
+        heldTime.hold(heldTime.add(first, sharedIdentity), 1f, 0);
+        heldTime.hold(heldTime.add(second, sharedIdentity), 2f, 0);
+        int firstRecord = heldTime.find(first, sharedIdentity);
+        int secondRecord = heldTime.find(second, sharedIdentity);
+        check(firstRecord != secondRecord && heldTime.release(firstRecord) == 1f
+                        && heldTime.release(secondRecord) == 2f,
+                "two objects with the same identity hash each keep their own held time");
+    }
+
+    private static void heldTimeSurvivesTheTableGrowing() {
+        HeldTime heldTime = new HeldTime();
+        List<Object> holders = new ArrayList<>();
+        for (int index = 0; index < 5000; index++) {
+            Object holder = new Object();
+            holders.add(holder);
+            heldTime.hold(heldTime.add(holder, System.identityHashCode(holder)), index, 0);
+        }
+        heldTime.dropUnused(1);
+        int wrong = 0;
+        for (int index = 0; index < holders.size(); index++) {
+            Object holder = holders.get(index);
+            int record = heldTime.find(holder, System.identityHashCode(holder));
+            if (record == HeldTime.NOT_HELD || heldTime.release(record) != index) {
+                wrong++;
+            }
+        }
+        check(wrong == 0, "every held time survives the table growing and dropping unused records, "
+                + wrong + " were lost");
+    }
+
+    private static void anotherSaveStartsWithNoHeldTime() {
+        reset();
+        Entity oldSaveJumpPoint = farJumpPoint();
+        stepHyperspace(List.of(oldSaveJumpPoint), List.of(), STEPS_PER_UPDATE * 3 - 1);
+        startAnotherSave();
+        Entity jumpPoint = farJumpPoint();
+        stepHyperspace(List.of(jumpPoint), List.of(), STEPS_PER_UPDATE * 3);
+        check(jumpPoint.advancedAmount <= STEP * STEPS_PER_UPDATE * 3 + TOLERANCE,
+                "a jump point in a newly loaded save gets no time held for the old save, got "
+                        + jumpPoint.advancedAmount);
+    }
+
+    private static void stepsPerUpdateIsCapped() {
+        check(DistantEntityHook.parseStepsPerUpdate(Integer.MAX_VALUE) == DistantEntityHook.MAX_STEPS_PER_UPDATE,
+                "a huge steps-per-update setting is capped");
+        check(DistantEntityHook.parseStepsPerUpdate(-5) == 1, "a negative steps-per-update setting turns it off");
+    }
+
+    private static void anInfiniteStepIsNotStaggered() {
+        reset();
+        Entity jumpPoint = new Entity(JumpPointAPI.class, NEAR_RANGE - 1f, 0f);
+        stepHyperspace(List.of(jumpPoint), List.of(), STEPS_PER_UPDATE);
+        DistantEntityHook.beginLocationStep(HYPERSPACE, Float.POSITIVE_INFINITY);
+        jumpPoint.step(STEP);
+        stepHyperspace(List.of(jumpPoint), List.of(), STEPS_PER_UPDATE * 2);
+        check(Float.isFinite(jumpPoint.advancedAmount)
+                        && Math.abs(jumpPoint.advancedAmount - STEP * (STEPS_PER_UPDATE * 3 + 1)) < TOLERANCE,
+                "an infinite step leaves later amounts finite, got " + jumpPoint.advancedAmount);
+    }
+
+    private static void bookkeepingRunsWhilePaused() {
+        reset();
+        paused = true;
+        DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+        check(!DistantEntityHook.skipsBookkeeping(farJumpPoint().token),
+                "distant jump point keeps its bookkeeping while paused, when its scripts run");
+    }
+
+    private static void bookkeepingRunsOutsideHyperspaceAndWhileThePlayerIsElsewhere() {
+        reset();
+        DistantEntityHook.beginBookkeepingStep(STAR_SYSTEM);
+        check(!DistantEntityHook.skipsBookkeeping(farJumpPoint().token), "star system jump point keeps its bookkeeping");
+        currentLocation = STAR_SYSTEM;
+        playerFleetLocation = STAR_SYSTEM;
+        DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+        check(!DistantEntityHook.skipsBookkeeping(farJumpPoint().token),
+                "hyperspace jump point keeps its bookkeeping while the player is away");
+        reset();
+        fastAdvance = true;
+        DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+        check(!DistantEntityHook.skipsBookkeeping(farJumpPoint().token),
+                "jump point keeps its bookkeeping during fast advance");
+    }
+
+    private static void stepHyperspaceWithBookkeeping(List<Entity> bookkeepingOrder, List<Entity> updateOrder,
+                                                      int steps) {
+        for (int step = 0; step < steps; step++) {
+            DistantEntityHook.beginBookkeepingStep(HYPERSPACE);
+            for (Entity entity : bookkeepingOrder) {
+                DistantEntityHook.skipsBookkeeping(entity.token);
+            }
+            DistantEntityHook.beginBookkeepingStep(STAR_SYSTEM);
+            DistantEntityHook.beginLocationStep(STAR_SYSTEM, STEP);
+            DistantEntityHook.beginLocationStep(HYPERSPACE, STEP);
+            for (Entity entity : updateOrder) {
+                entity.step(STEP);
+            }
+        }
+    }
+
     private static void stepHyperspace(List<Entity> entities, List<Fleet> fleets, int steps) {
         for (int step = 0; step < steps; step++) {
             DistantEntityHook.beginLocationStep(HYPERSPACE, STEP);
             for (Entity entity : entities) {
-                DistantEntityHook.advanceEntity(entity.token, STEP);
-                DistantEntityHook.advanceOrbit(entity.orbit, STEP);
+                entity.step(STEP);
             }
             for (Fleet fleet : fleets) {
                 fleet.advance(STEP);
@@ -325,9 +916,48 @@ public final class DistantEntityHookTest {
     private static void reset() {
         currentLocation = HYPERSPACE;
         playerFleetLocation = HYPERSPACE;
-        fastAdvance = true;
-        DistantEntityHook.beginLocationStep(HYPERSPACE, STEP);
+        paused = false;
         fastAdvance = false;
+        viewport = null;
+        PLAYER_POSITION.set(0f, 0f);
+        startAnotherSave();
+    }
+
+    private static void startAnotherSave() {
+        Global.setSector(stub(SectorAPI.class, "sector", (methodName, methodArgs) -> {
+            switch (methodName) {
+                case "getHyperspace":
+                    return HYPERSPACE;
+                case "getCurrentLocation":
+                    return currentLocation;
+                case "getPlayerFleet":
+                    return playerFleet;
+                case "isInFastAdvance":
+                    return fastAdvance;
+                case "isPaused":
+                    return paused;
+                case "getViewport":
+                    return viewport;
+                default:
+                    return null;
+            }
+        }));
+    }
+
+    private static ViewportAPI viewportOf(float visibleWidth, float visibleHeight) {
+        Vector2f viewCentre = new Vector2f(PLAYER_POSITION);
+        return stub(ViewportAPI.class, "viewport", (methodName, args) -> {
+            switch (methodName) {
+                case "getVisibleWidth":
+                    return visibleWidth;
+                case "getVisibleHeight":
+                    return visibleHeight;
+                case "getCenter":
+                    return viewCentre;
+                default:
+                    return null;
+            }
+        });
     }
 
     private static int totalCalls(List<Entity> entities) {
@@ -374,12 +1004,5 @@ public final class DistantEntityHookTest {
             return null;
         }
         throw new IllegalArgumentException("no default for " + primitive);
-    }
-
-    private static void check(boolean condition, String description) {
-        if (!condition) {
-            failures++;
-            System.out.println("FAIL: " + description);
-        }
     }
 }

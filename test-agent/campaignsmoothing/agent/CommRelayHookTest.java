@@ -1,5 +1,7 @@
 package campaignsmoothing.agent;
 
+import static campaignsmoothing.agent.Checks.check;
+
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.LocationAPI;
@@ -10,7 +12,6 @@ import java.lang.reflect.Proxy;
 
 public final class CommRelayHookTest {
 
-    private static int failures;
     private static long nowNanos;
     private static LocationAPI playerLocation;
     private static CampaignFleetAPI playerFleet;
@@ -53,11 +54,7 @@ public final class CommRelayHookTest {
         aNewIntelManagerSearchesAgain();
         noPlayerFleetMeansNoRelay();
 
-        if (failures > 0) {
-            System.out.println(failures + " check(s) failed");
-            System.exit(1);
-        }
-        System.out.println("All comm relay hook checks passed");
+        Checks.finish("comm relay hook");
     }
 
     private static void repeatedChecksReuseTheAnswer() {
@@ -137,12 +134,5 @@ public final class CommRelayHookTest {
                             return handler.handle(method.getName());
                     }
                 }));
-    }
-
-    private static void check(boolean condition, String description) {
-        if (!condition) {
-            failures++;
-            System.out.println("FAIL: " + description);
-        }
     }
 }

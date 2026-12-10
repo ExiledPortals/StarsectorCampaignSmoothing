@@ -45,7 +45,7 @@ public final class AttachProof {
 
         boolean patched = status.contains("patched BaseCampaignEntity.advance")
                 && status.contains("patched CampaignState.advance")
-                && status.contains("patched BaseLocation.advance")
+                && status.contains("patched BaseLocation.advance and advanceEvenIfPaused")
                 && status.contains("patched CampaignFleet.advance")
                 && status.contains("patched IntelManager.isPlayerInRangeOfCommRelay");
         boolean hookVisibleToGame = isVisible(HOOK_CLASS, gameLoader) && isVisible(FAST_FORWARD_HOOK_CLASS, gameLoader)

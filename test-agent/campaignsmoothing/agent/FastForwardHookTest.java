@@ -1,5 +1,7 @@
 package campaignsmoothing.agent;
 
+import static campaignsmoothing.agent.Checks.check;
+
 import java.util.Random;
 
 public final class FastForwardHookTest {
@@ -7,8 +9,6 @@ public final class FastForwardHookTest {
     private static final float SIXTY_FPS = 1f / 60f;
     private static final float MAX_STEP = 0.0333f;
     private static final int SETTLE_FRAMES = 1500;
-
-    private static int failures;
 
     public static void main(String[] args) {
         stepCountsAtCommonSpeeds();
@@ -20,11 +20,7 @@ public final class FastForwardHookTest {
         stepLengthsStayBounded();
         offWhenNoMaxStepOrNoFastForward();
         maxStepSettingIsParsedSafely();
-        if (failures > 0) {
-            System.out.println(failures + " check(s) failed");
-            System.exit(1);
-        }
-        System.out.println("All fast-forward hook checks passed");
+        Checks.finish("fast-forward hook");
     }
 
     private static void stepCountsAtCommonSpeeds() {
@@ -166,12 +162,5 @@ public final class FastForwardHookTest {
             steps = planner.stepsFor(vanillaSteps, frameAmount);
         }
         return steps;
-    }
-
-    private static void check(boolean condition, String description) {
-        if (!condition) {
-            failures++;
-            System.out.println("FAIL: " + description);
-        }
     }
 }
