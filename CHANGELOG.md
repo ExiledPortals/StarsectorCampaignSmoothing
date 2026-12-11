@@ -1,5 +1,11 @@
 # Campaign Smoothing Changelog
 
+Version 0.3.7 (2026-12-11)
+
+Save compatible.
+
+- The runtime patcher now also works on Starsector 0.98a, whose Java has no attach support. There it loads from inside the game instead, so 0.98a gets the planet market, fast-forward, distant hyperspace, comm relay and hover check changes too.
+
 Version 0.3.6 (2026-12-11)
 
 Save compatible.

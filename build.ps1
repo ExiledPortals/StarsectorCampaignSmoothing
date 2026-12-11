@@ -122,7 +122,7 @@ foreach ($install in $testedInstalls) {
     $proofClassPath = "$modClasses;$testClasses;$(Get-GameClassPath $install)"
     $selfAttachOutput = & $installJava @gameVerificationFlags '-Djdk.attach.allowAttachSelf=true' -cp $proofClassPath campaignsmoothing.AttachProof $root
     $selfAttachOutput | Write-Host
-    if ($LASTEXITCODE -eq 0 -and ($selfAttachOutput -match 'has no attach support')) { continue }
+    if ($LASTEXITCODE -eq 0 -and ($selfAttachOutput -match 'loads in-process instead')) { continue }
     if ($LASTEXITCODE -ne 0 -or ($selfAttachOutput -match 'through a helper process')) { throw "runtime attach proof failed on $install when the game allows self-attach" }
     $helperAttachOutput = & $installJava @gameVerificationFlags -cp $proofClassPath campaignsmoothing.AttachProof $root
     $helperAttachOutput | Write-Host

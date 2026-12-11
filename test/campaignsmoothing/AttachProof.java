@@ -40,10 +40,6 @@ public final class AttachProof {
         BasicConfigurator.configure();
         String stagedModFolder = args[0];
         ClassLoader gameLoader = ClassLoader.getSystemClassLoader();
-        if (!AttachSupport.isAvailable()) {
-            System.out.println("This Java runtime has no attach support, so the mod leaves the runtime patcher off");
-            return;
-        }
         Class.forName(PLANET_MARKET_TARGET_CLASS, false, gameLoader);
         Class.forName(FAST_FORWARD_TARGET_CLASS, false, gameLoader);
         Class.forName(DISTANT_ENTITY_TARGET_CLASS, false, gameLoader);

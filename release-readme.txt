@@ -1,5 +1,5 @@
 Campaign Smoothing {VERSION} (test build)
-For Starsector 0.98.5a. No other mods needed.
+For Starsector 0.98.5a and 0.98a. No other mods needed.
 
 WHAT IT DOES
 

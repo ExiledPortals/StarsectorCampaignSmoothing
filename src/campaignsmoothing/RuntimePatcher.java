@@ -1,16 +1,5 @@
 package campaignsmoothing;
 
-import com.sun.tools.attach.AgentInitializationException;
-import com.sun.tools.attach.AgentLoadException;
-import com.sun.tools.attach.AttachNotSupportedException;
-import com.sun.tools.attach.VirtualMachine;
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.TimeUnit;
 import org.apache.log4j.Logger;
 
 public final class RuntimePatcher {
@@ -33,8 +22,6 @@ public final class RuntimePatcher {
     private static final Logger LOG = Logger.getLogger(RuntimePatcher.class);
     private static final String AGENT_FOLDER_NAME = "agent";
     private static final String AGENT_JAR_NAME = "CampaignSmoothingAgent.jar";
-    private static final String ATTACH_HELPER_CLASS = "campaignsmoothing.agent.AttachHelper";
-    private static final long ATTACH_HELPER_TIMEOUT_SECONDS = 30;
 
     private RuntimePatcher() {
     }
@@ -46,24 +33,15 @@ public final class RuntimePatcher {
         String separator = System.getProperty("file.separator");
         String agentFolder = modFolder + separator + AGENT_FOLDER_NAME;
         String agentJar = agentFolder + separator + AGENT_JAR_NAME;
-        String gamePid = Long.toString(ProcessHandle.current().pid());
-
-        VirtualMachine gameProcess;
-        try {
-            gameProcess = VirtualMachine.attach(gamePid);
-        } catch (AttachNotSupportedException | IOException | RuntimeException selfAttachFailure) {
-            LOG.info("Campaign Smoothing can't attach to its own game process (" + selfAttachFailure.getMessage()
-                    + "), so it attaches through a helper process");
-            return attachThroughHelper(gamePid, agentJar, agentFolder, separator);
+        String loadFailure;
+        if (AttachSupport.isAvailable()) {
+            loadFailure = AttachModuleLoader.load(agentJar, agentFolder);
+        } else {
+            LOG.info("Campaign Smoothing: this game's Java runtime has no attach support, so the runtime patcher "
+                    + "loads in-process instead");
+            loadFailure = InProcessAgentLoader.load(agentJar, agentFolder);
         }
-        try {
-            gameProcess.loadAgent(agentJar, agentFolder);
-        } catch (AgentLoadException | AgentInitializationException | IOException | RuntimeException loadFailure) {
-            return "agent failed to load: " + loadFailure;
-        } finally {
-            detachQuietly(gameProcess);
-        }
-        return status();
+        return loadFailure != null ? loadFailure : status();
     }
 
     private static String status() {
@@ -74,58 +52,5 @@ public final class RuntimePatcher {
                 + System.getProperty(DISTANT_FLEET_PATCH_PROPERTY, "off") + "; comm relay range: "
                 + System.getProperty(COMM_RELAY_PATCH_PROPERTY, "off") + "; hover tooltip check: "
                 + System.getProperty(HOVER_CHECK_PATCH_PROPERTY, "off");
-    }
-
-    private static String attachThroughHelper(String gamePid, String agentJar, String agentFolder, String separator) {
-        String javaExecutable = System.getProperty("java.home") + separator + "bin" + separator
-                + (System.getProperty("os.name", "").startsWith("Windows") ? "java.exe" : "java");
-        Process helper;
-        try {
-            helper = new ProcessBuilder(javaExecutable, "-cp", agentJar, ATTACH_HELPER_CLASS,
-                    gamePid, agentJar, agentFolder)
-                    .redirectErrorStream(true)
-                    .start();
-        } catch (IOException | RuntimeException startFailure) {
-            return "attach helper failed to start: " + startFailure;
-        }
-        try {
-            if (!helper.waitFor(ATTACH_HELPER_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                helper.destroyForcibly();
-                return "attach helper timed out after " + ATTACH_HELPER_TIMEOUT_SECONDS + " s";
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            helper.destroyForcibly();
-            return "interrupted while waiting for the attach helper";
-        }
-        for (String helperLine : readOutput(helper)) {
-            LOG.info("Campaign Smoothing attach helper: " + helperLine);
-        }
-        if (helper.exitValue() != 0) {
-            return "attach helper failed with exit code " + helper.exitValue();
-        }
-        return status();
-    }
-
-    private static List<String> readOutput(Process finishedProcess) {
-        List<String> lines = new ArrayList<>();
-        try (BufferedReader output = new BufferedReader(
-                new InputStreamReader(finishedProcess.getInputStream(), StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = output.readLine()) != null) {
-                lines.add(line);
-            }
-        } catch (IOException e) {
-            lines.add("couldn't read helper output: " + e.getMessage());
-        }
-        return lines;
-    }
-
-    private static void detachQuietly(VirtualMachine gameProcess) {
-        try {
-            gameProcess.detach();
-        } catch (IOException e) {
-            LOG.debug("Campaign Smoothing couldn't detach from its own game process", e);
-        }
     }
 }

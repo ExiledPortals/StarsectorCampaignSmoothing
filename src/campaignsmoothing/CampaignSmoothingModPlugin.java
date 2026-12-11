@@ -48,11 +48,6 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
                 && !fastHoverCheck) {
             return;
         }
-        if (!AttachSupport.isAvailable()) {
-            LOG.info("Campaign Smoothing runtime patcher off: this game's Java runtime has no attach support, "
-                    + "so the campaign runs as in vanilla");
-            return;
-        }
         if (patchPlanetMarkets) {
             System.setProperty(PlanetMarketHookAccess.TICKS_PER_CYCLE_PROPERTY, Integer.toString(ticksPerCycle));
         }
