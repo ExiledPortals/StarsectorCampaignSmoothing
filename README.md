@@ -17,4 +17,4 @@ The market differences apply only to markets outside the star system you're in.
 
 ## Compatibility
 
-Safe to add to or remove from an existing save, since the game's own market update is switched back on before every save. Works with the vanilla launcher and with Fast Rendering. If Starsector Prepatcher is running, Campaign Smoothing turns itself off. Prepatcher already does the same job. Campaign Smoothing was called Market Stagger until 0.1.1, and it also turns itself off while the old Market Stagger is enabled.
+Safe to add to or remove from an existing save, since the game's own market update is switched back on before every save. Works with the vanilla launcher and with Fast Rendering. Works alongside Starsector Prepatcher. While Prepatcher's market scheduler is on, Campaign Smoothing leaves market updates to it and keeps its other changes. Campaign Smoothing was called Market Stagger until 0.1.1, and it also turns itself off while the old Market Stagger is enabled.

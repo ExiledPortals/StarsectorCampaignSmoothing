@@ -32,11 +32,6 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
 
     @Override
     public void onApplicationLoad() {
-        if (PrepatcherDetector.isPrepatcherRunning()) {
-            LOG.info("Campaign Smoothing off: StarsectorPrepatcher is running and already schedules market updates");
-            standingDown = true;
-            return;
-        }
         if (Global.getSettings().getModManager().isModEnabled(OLD_MOD_ID)) {
             LOG.warn("Campaign Smoothing off: Market Stagger, its old version, is still enabled. "
                     + "Delete the Market Stagger folder from your mods folder");
@@ -94,9 +89,17 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         if (standingDown) {
             return;
         }
-        logPatchStatus("planet market patch", RuntimePatcher.PLANET_MARKET_PATCH_PROPERTY);
+        boolean prepatcherSchedulesMarkets = PrepatcherDetector.isPrepatcherSchedulingMarkets();
+        if (!prepatcherSchedulesMarkets) {
+            logPatchStatus("planet market patch", RuntimePatcher.PLANET_MARKET_PATCH_PROPERTY);
+        }
         logPatchStatus("fast-forward patch", RuntimePatcher.FAST_FORWARD_PATCH_PROPERTY);
         logPatchStatus("hover tooltip patch", RuntimePatcher.HOVER_CHECK_PATCH_PROPERTY);
+        if (prepatcherSchedulesMarkets) {
+            LOG.info("Campaign Smoothing market updates off: StarsectorPrepatcher's market scheduler already spreads "
+                    + "them out. The other Campaign Smoothing patches stay on");
+            return;
+        }
         int ticksPerCycle = ticksPerCycle();
         if (ticksPerCycle <= 1) {
             LOG.info("Campaign Smoothing off: " + TICKS_PER_CYCLE_SETTING + " is " + ticksPerCycle);

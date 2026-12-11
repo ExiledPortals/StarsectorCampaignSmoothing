@@ -15,7 +15,7 @@ Unzip into your Starsector mods folder so that you get mods\Campaign Smoothing\m
 
 Nothing else to install: you don't need to edit vmparams or use a special launcher, and it works with Fast Rendering's launcher too.
 
-If you use StarsectorPrepatcher, Campaign Smoothing switches itself off, because Prepatcher already does the same job. starsector.log then says "Campaign Smoothing off: StarsectorPrepatcher is running". The same happens if another mod replaces the economy's market update with its own: starsector.log says "Campaign Smoothing off" with the reason, and the game runs as it would without this mod.
+Campaign Smoothing works alongside StarsectorPrepatcher. While Prepatcher's market scheduler is on, Campaign Smoothing leaves market updates to it and keeps everything else, and starsector.log says "Campaign Smoothing market updates off" instead of "Campaign Smoothing on". To have Campaign Smoothing spread out market updates instead, set patch.marketScheduler=false in Prepatcher's prepatcher.properties. If another mod replaces the economy's market update with its own, Campaign Smoothing leaves market updates alone: starsector.log says "Campaign Smoothing off" with the reason, and markets update as they would without this mod.
 
 SAVES
 

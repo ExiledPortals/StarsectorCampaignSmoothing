@@ -1,5 +1,12 @@
 # Campaign Smoothing Changelog
 
+Version 0.3.6 (2026-12-11)
+
+Save compatible.
+
+- Campaign Smoothing now runs alongside StarsectorPrepatcher instead of switching itself off. While Prepatcher's market scheduler is on, Campaign Smoothing leaves market updates to it and keeps its fast-forward, distant hyperspace, comm relay and tooltip changes. With patch.marketScheduler=false in Prepatcher's settings, Campaign Smoothing spreads out market updates itself.
+- Fast-forward now tells other patches how many steps it actually runs, so Prepatcher's fast-forward savings keep working alongside it.
+
 Version 0.3.5 (2026-12-11)
 
 Save compatible.
