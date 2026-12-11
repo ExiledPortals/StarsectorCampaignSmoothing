@@ -1,5 +1,11 @@
 # Campaign Smoothing Changelog
 
+Version 0.3.8 (2026-12-11)
+
+Save compatible.
+
+- Added version checker support.
+
 Version 0.3.7 (2026-12-11)
 
 Save compatible.
