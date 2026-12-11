@@ -1,19 +1,21 @@
 Campaign Smoothing {VERSION} (test build)
 For Starsector 0.98.5a and 0.98a. No other mods needed.
 
-WHAT IT DOES
+Campaign Smoothing makes the campaign map less choppy by spreading the game's own campaign work more evenly across frames. It doesn't add or remove anything the game does: anything it updates less often still gets all the time it skipped. It's safe to add to or remove from a save.
 
-Starsector updates every market in the sector on every frame, and several times per frame at higher campaign speeds. With many colonies, or with mods that add work to each market, that becomes a large share of every frame and makes the campaign map choppy. This mod updates each market once every 8 campaign ticks instead and hands it all the time that passed since its last update, so the same work is spread evenly across frames. Markets in the star system you're in still update every tick, as in vanilla.
+Starsector updates every market in the sector on every campaign tick, and several times per frame at higher campaign speeds. Campaign Smoothing updates markets outside your star system in turns, each once every 8 ticks, so that work is spread evenly across frames. Uncolonised planets, whose markets the game updates separately, get the same treatment. Markets in the system you're in still update every tick.
 
-When you fast-forward, including with SpeedUp, the game normally repeats the whole campaign update several times per frame. This mod makes it run fewer, longer updates instead, so each frame does less work for the same game speed.
+When you fast-forward, including with SpeedUp, the game repeats the whole campaign update several times per frame. Campaign Smoothing runs fewer, longer updates instead, so each frame does less work for the same game speed.
 
-Whenever you move the mouse over the campaign map, the game also checks every object in the location, over 20,000 in a busy hyperspace, to find the one under the cursor. This mod has it check only the objects near the cursor, which finds the same one.
+In hyperspace, jump points, gravity wells, asteroids and NPC fleets that are far from your fleet and off screen update every 8 frames instead of every frame. Fleets still move every frame.
+
+Moving the mouse over the map checks only the objects near the cursor, instead of every object in the location (over 20,000 in a busy hyperspace). The check for whether you're in comm relay range runs four times a second instead of every frame.
 
 INSTALL
 
 Unzip into your Starsector mods folder so that you get mods\Campaign Smoothing\mod_info.json, then enable Campaign Smoothing in the launcher. If you had Market Stagger, this mod's old name, delete its folder first: Campaign Smoothing stays off while Market Stagger is enabled. After loading a save, starsector.log should contain the line "Campaign Smoothing on".
 
-Nothing else to install: you don't need to edit vmparams or use a special launcher, and it works with Fast Rendering's launcher too.
+Nothing else to install: you don't need to edit vmparams or use a special launcher, and it works with Fast Rendering's launcher too. It also works with Mikohime on Java 27 and 28.
 
 Campaign Smoothing works alongside StarsectorPrepatcher. While Prepatcher's market scheduler is on, Campaign Smoothing leaves market updates to it and keeps everything else, and starsector.log says "Campaign Smoothing market updates off" instead of "Campaign Smoothing on". To have Campaign Smoothing spread out market updates instead, set patch.marketScheduler=false in Prepatcher's prepatcher.properties. If another mod replaces the economy's market update with its own, Campaign Smoothing leaves market updates alone: starsector.log says "Campaign Smoothing off" with the reason, and markets update as they would without this mod.
 
