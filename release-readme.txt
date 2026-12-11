@@ -34,3 +34,7 @@ campaignSmoothingTicksPerCycle in data\config\settings.json sets how many ticks 
 REPORTING BACK
 
 Please include your mod list, your starsector.log, and whether the campaign map felt smoother or choppier than without the mod.
+
+DISCLAIMER
+
+This mod was created with assistance from Claude Opus 5.5.
