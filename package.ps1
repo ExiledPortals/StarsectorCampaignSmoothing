@@ -27,8 +27,6 @@ Copy-Item (Join-Path $root 'data') $modFolder -Recurse
 Copy-Item (Join-Path $root 'jars') $modFolder -Recurse
 Copy-Item (Join-Path $root 'agent') $modFolder -Recurse
 Copy-Item (Join-Path $root 'LICENSE') $modFolder
-$readme = (Get-Content (Join-Path $root 'release-readme.txt') -Raw).Replace('{VERSION}', $version)
-[IO.File]::WriteAllText((Join-Path $modFolder 'README.txt'), $readme, (New-Object System.Text.UTF8Encoding($false)))
 
 $zipPath = Join-Path $dist 'CampaignSmoothing.zip'
 Remove-Item -Force $zipPath -ErrorAction SilentlyContinue
