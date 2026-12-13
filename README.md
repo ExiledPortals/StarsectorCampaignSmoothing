@@ -27,6 +27,8 @@ Campaign Smoothing attempts to make the campaign map less choppy by spreading th
 
 ## Finding slow mods
 
+I've packaged an easy Java Flight Recorder function into this mod to help identify where performance might be an issue.
+
 Press Ctrl+Shift+F12 (lunalib toggleable) on the campaign map to start recording which mods are using the game's time, play as usual for a minute or two, then press it again. Campaign Smoothing writes a report into the profiles folder inside its mod folder and shows the three busiest mods in the message log. Recording stops by itself after 5 minutes.
 
 For each mod, the report shows how much of the game's busy time went to work that mod started, how much ran in the mod's own code, and how much memory it used up. Mods that rewrite the game's own code, such as Prepatcher and Fast Rendering, count as Starsector. To change the key or turn the hotkey off, use Campaign Smoothing's page in LunaLib's settings, or without LunaLib, edit campaignSmoothingProfilerKey or campaignSmoothingProfilerHotkey in Campaign Smoothing's data\config\settings.json.

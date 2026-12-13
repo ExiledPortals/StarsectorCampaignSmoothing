@@ -1,5 +1,12 @@
 # Campaign Smoothing Changelog
 
+Version 0.4.0 (2026-12-13)
+
+Save compatible.
+
+- Added a frame profiler: press Ctrl+Shift+F12 on the campaign map to record which mods are using the game's time, and again to get a report in the mod's profiles folder.
+- With LunaLib installed, each Campaign Smoothing feature and the profiler hotkey can now be switched on or off in LunaLib's settings. Changes take effect the next time you load a save.
+
 Version 0.3.8 (2026-12-11)
 
 Save compatible.
