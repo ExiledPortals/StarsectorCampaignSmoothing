@@ -29,7 +29,7 @@ public final class CommRelayHook {
 
     public static CampaignFleetAPI playerFleetToCheck(IntelManagerAPI intelManager) {
         CampaignFleetAPI playerFleet = playerFleet();
-        skippedSearch = playerFleet != null && answerIsFresh(intelManager, playerFleet.getContainingLocation());
+        skippedSearch = FeatureSwitches.commRelay && playerFleet != null && answerIsFresh(intelManager, playerFleet.getContainingLocation());
         return skippedSearch ? null : playerFleet;
     }
 

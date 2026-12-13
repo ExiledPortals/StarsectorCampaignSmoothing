@@ -17,7 +17,7 @@ public final class HoverCheckHook {
 
     public static List<?> entitiesNearCursor(List<?> entities, Vector2f cursor, float viewMult) {
         float range = VANILLA_HOVER_RANGE * viewMult * RANGE_MARGIN;
-        if (entities == null || cursor == null || !(range > 0f) || Float.isInfinite(range)) {
+        if (!FeatureSwitches.hoverCheck || entities == null || cursor == null || !(range > 0f) || Float.isInfinite(range)) {
             return entities;
         }
         float rangeSquared = range * range;

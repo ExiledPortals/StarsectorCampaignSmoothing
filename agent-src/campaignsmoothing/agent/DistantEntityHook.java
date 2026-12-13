@@ -71,7 +71,8 @@ public final class DistantEntityHook {
     public static void beginLocationStep(LocationAPI location, float amount) {
         staggering = false;
         handingOverHeldTime = false;
-        SectorAPI sector = STEPS_PER_UPDATE > 1 && location != null ? Global.getSector() : null;
+        SectorAPI sector = STEPS_PER_UPDATE > 1 && FeatureSwitches.distantObjects && location != null
+                ? Global.getSector() : null;
         if (sector == null || sector.isPaused()) {
             return;
         }
@@ -252,7 +253,8 @@ public final class DistantEntityHook {
     }
 
     private static float fleetAmountFor(CampaignFleetAPI fleet, Object holder, float amount, HeldTime heldTime) {
-        if (fleet != advancingEntity || (!staggering && !heldTime.isHoldingTime()) || fleet.isPlayerFleet()) {
+        if (fleet != advancingEntity || !FeatureSwitches.distantFleets || (!staggering && !heldTime.isHoldingTime())
+                || fleet.isPlayerFleet()) {
             return amount;
         }
         int identity = System.identityHashCode(holder);
@@ -288,11 +290,21 @@ public final class DistantEntityHook {
     }
 
     private static SectorAPI hyperspaceSector(LocationAPI location) {
-        if (STEPS_PER_UPDATE <= 1 || location == null) {
+        if (STEPS_PER_UPDATE <= 1 || !FeatureSwitches.distantObjects || location == null) {
             return null;
         }
         SectorAPI sector = Global.getSector();
         return sector != null && location == sector.getHyperspace() ? sector : null;
+    }
+
+    public static void forgetHeldTime() {
+        sectorIdentity = 0;
+        staggering = false;
+        handingOverHeldTime = false;
+        skippingBookkeeping = false;
+        steppedEntity = null;
+        advancingEntity = null;
+        forgetHeldTimeOfAnotherSave();
     }
 
     private static void forgetAnotherSave(SectorAPI sector) {
@@ -301,6 +313,10 @@ public final class DistantEntityHook {
             return;
         }
         sectorIdentity = identityOfThisSector;
+        forgetHeldTimeOfAnotherSave();
+    }
+
+    private static void forgetHeldTimeOfAnotherSave() {
         WINDOW.reset();
         ENTITY_TIME.forget();
         ENTITY_TIME_IN_LOOP_ORDER.forget();

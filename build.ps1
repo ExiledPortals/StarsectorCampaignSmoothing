@@ -101,6 +101,8 @@ Invoke-Tool "$jdk\java.exe" @('-Dcampaignsmoothing.fastForward.maxStepSeconds=0.
 Invoke-Tool "$jdk\java.exe" @('-Dcampaignsmoothing.distantEntities.stepsPerUpdate=4', '-Dcampaignsmoothing.distantEntities.nearRange=1000.0', '-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.DistantEntityHookTest') 'distant entity hook checks failed'
 Invoke-Tool "$jdk\java.exe" @('-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.CommRelayHookTest') 'comm relay hook checks failed'
 Invoke-Tool "$jdk\java.exe" @('-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.HoverCheckHookTest') 'hover check hook checks failed'
+Invoke-Tool "$jdk\java.exe" @('-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.FrameProfilerTest') 'frame profiler checks failed'
+Invoke-Tool "$jdk\java.exe" @('-Dcampaignsmoothing.planetMarkets.ticksPerCycle=8', '-Dcampaignsmoothing.fastForward.maxStepSeconds=0.0333', '-Dcampaignsmoothing.distantEntities.stepsPerUpdate=4', '-cp', "$agentClasses;$agentTestClasses;$gameClassPath", 'campaignsmoothing.agent.FeatureSwitchesTest') 'feature switch checks failed'
 
 for ($installIndex = 1; $installIndex -lt $testedInstalls.Count; $installIndex++) {
     Invoke-Javac (Get-GameClassPath $testedInstalls[$installIndex]) (Join-Path $build "compat-classes\$installIndex") @('src', 'agent-src')

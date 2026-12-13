@@ -42,7 +42,7 @@ public final class PlanetMarketHook {
             forgetMarketsNotSeenSince(callSerial - 2 * CALLS_BETWEEN_SWEEPS);
             lastSweepSerial = callSerial;
         }
-        if (TICKS_PER_CYCLE <= 1 || isInPlayerLocation(planetMarket)) {
+        if (TICKS_PER_CYCLE <= 1 || !FeatureSwitches.planetMarkets || isInPlayerLocation(planetMarket)) {
             HeldTime heldTime = HELD_TIME_BY_MARKET.remove(planetMarket);
             planetMarket.advance(heldTime == null ? amount : heldTime.pendingAmount + amount);
             return;

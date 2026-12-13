@@ -1,0 +1,12 @@
+fieldID,fieldName,fieldType,defaultValue,secondaryValue,fieldDescription,minValue,maxValue,tab
+campaignSmoothing_featuresHeader,Features,Header,Features,,,,,
+campaignSmoothing_marketStagger,Stagger market updates,Boolean,true,,"Markets outside your star system update in turns instead of every tick. Takes effect the next time you load a save.",,,
+campaignSmoothing_planetMarkets,Stagger uncolonised planets,Boolean,true,,"Uncolonised planets outside your star system update in turns too. Takes effect the next time you load a save.",,,
+campaignSmoothing_fastForward,Fewer fast-forward updates,Boolean,true,,"While fast-forwarding, run fewer, longer campaign updates per frame. Takes effect the next time you load a save.",,,
+campaignSmoothing_distantObjects,Slower distant hyperspace objects,Boolean,true,,"Jump points, gravity wells and asteroids far away and off screen in hyperspace update every few frames. Takes effect the next time you load a save.",,,
+campaignSmoothing_distantFleets,Slower distant hyperspace fleets,Boolean,true,,"NPC fleets far away and off screen in hyperspace run their AI and upkeep every few frames. Needs the setting above. Takes effect the next time you load a save.",,,
+campaignSmoothing_commRelay,Reuse the comm relay check,Boolean,true,,"Check whether you're in comm relay range four times a second instead of every frame. Takes effect the next time you load a save.",,,
+campaignSmoothing_hoverCheck,Faster mouse-over check,Boolean,true,,"When you move the mouse over the map, check only the objects near the cursor. Takes effect the next time you load a save.",,,
+campaignSmoothing_profilerHeader,Frame profiler,Header,Frame profiler,,,,,
+campaignSmoothing_profilerHotkey,Profiler hotkey,Boolean,true,,"Ctrl+Shift and the key below start and stop a recording of which mods are using the game's time. The report goes into the profiles folder inside Campaign Smoothing's mod folder. Takes effect the next time you load a save.",,,
+campaignSmoothing_profilerKey,Profiler key,Keycode,88,,"Pressed together with Ctrl+Shift. Takes effect the next time you load a save.",,,

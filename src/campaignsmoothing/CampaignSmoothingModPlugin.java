@@ -20,15 +20,22 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     private static final String DISTANT_FLEETS_SETTING = "campaignSmoothingDistantFleets";
     private static final String COMM_RELAY_CACHE_SETTING = "campaignSmoothingCacheCommRelay";
     private static final String FAST_HOVER_CHECK_SETTING = "campaignSmoothingFastHoverCheck";
+    private static final String PROFILER_HOTKEY_SETTING = "campaignSmoothingProfilerHotkey";
+    private static final String PROFILER_KEY_SETTING = "campaignSmoothingProfilerKey";
+    private static final String PROFILES_FOLDER_NAME = "profiles";
     private static final int DEFAULT_TICKS_PER_CYCLE = 8;
     private static final float DEFAULT_FAST_FORWARD_MAX_STEP = 0.0333f;
     private static final float DEFAULT_FAST_FORWARD_MAX_SPEED_LOSS = 0.05f;
     private static final int DEFAULT_DISTANT_STEPS = 8;
     private static final float DEFAULT_DISTANT_RANGE = 5000f;
+    private static final int DEFAULT_PROFILER_KEY = 88;
 
     private boolean standingDown;
     private VanillaMarketAdvance vanillaMarketAdvance;
     private PlanetMarketHookAccess planetMarketHook;
+    private ProfilerAccess profiler;
+    private FeatureSwitchesAccess featureSwitches;
+    private LunaLibSettings lunaLib;
 
     @Override
     public void onApplicationLoad() {
@@ -44,8 +51,9 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         int distantStepsPerUpdate = ModSettings.intOr(DISTANT_STEPS_SETTING, DEFAULT_DISTANT_STEPS);
         boolean cacheCommRelay = ModSettings.booleanOr(COMM_RELAY_CACHE_SETTING, true);
         boolean fastHoverCheck = ModSettings.booleanOr(FAST_HOVER_CHECK_SETTING, true);
+        boolean profilerHotkey = ModSettings.booleanOr(PROFILER_HOTKEY_SETTING, true);
         if (!patchPlanetMarkets && fastForwardMaxStep <= 0f && distantStepsPerUpdate <= 1 && !cacheCommRelay
-                && !fastHoverCheck) {
+                && !fastHoverCheck && !profilerHotkey) {
             return;
         }
         if (patchPlanetMarkets) {
@@ -73,6 +81,9 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         String modFolder = Global.getSettings().getModManager().getModSpec(MOD_ID).getPath();
         LOG.info("Campaign Smoothing runtime patcher: " + RuntimePatcher.attach(modFolder));
         planetMarketHook = PlanetMarketHookAccess.findIfPatched();
+        featureSwitches = FeatureSwitchesAccess.find();
+        profiler = ProfilerAccess.find();
+        lunaLib = LunaLibSettings.findIfEnabled(MOD_ID);
     }
 
     @Override
@@ -84,6 +95,15 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         if (standingDown) {
             return;
         }
+        SmoothingToggles toggles = SmoothingToggles.read(lunaLib, ModSettings.booleanOr(PROFILER_HOTKEY_SETTING, true),
+                ModSettings.intOr(PROFILER_KEY_SETTING, DEFAULT_PROFILER_KEY));
+        if (featureSwitches != null) {
+            featureSwitches.apply(toggles);
+        }
+        if (!toggles.switchedOff().isEmpty()) {
+            LOG.info("Campaign Smoothing features switched off in its settings for this save: " + toggles.switchedOff());
+        }
+        addProfilerHotkey(toggles);
         boolean prepatcherSchedulesMarkets = PrepatcherDetector.isPrepatcherSchedulingMarkets();
         if (!prepatcherSchedulesMarkets) {
             logPatchStatus("planet market patch", RuntimePatcher.PLANET_MARKET_PATCH_PROPERTY);
@@ -93,6 +113,9 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         if (prepatcherSchedulesMarkets) {
             LOG.info("Campaign Smoothing market updates off: StarsectorPrepatcher's market scheduler already spreads "
                     + "them out. The other Campaign Smoothing patches stay on");
+            return;
+        }
+        if (!toggles.marketStagger()) {
             return;
         }
         int ticksPerCycle = ticksPerCycle();
@@ -136,6 +159,17 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     @Override
     public void onGameSaveFailed() {
         afterGameSave();
+    }
+
+    private void addProfilerHotkey(SmoothingToggles toggles) {
+        SectorAPI sector = Global.getSector();
+        if (profiler == null || sector.hasTransientScript(ProfilerHotkeyScript.class)) {
+            return;
+        }
+        String profilesFolder = Global.getSettings().getModManager().getModSpec(MOD_ID).getPath()
+                + System.getProperty("file.separator") + PROFILES_FOLDER_NAME;
+        int hotkey = toggles.profilerHotkey() ? toggles.profilerKey() : ProfilerHotkeyScript.NO_HOTKEY;
+        sector.addTransientScript(new ProfilerHotkeyScript(profiler, hotkey, profilesFolder));
     }
 
     private static void logPatchStatus(String patchName, String statusProperty) {

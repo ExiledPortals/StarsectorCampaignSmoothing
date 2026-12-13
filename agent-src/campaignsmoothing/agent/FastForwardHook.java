@@ -19,14 +19,23 @@ public final class FastForwardHook {
     }
 
     public static int stepsThisFrame(int vanillaSteps, float frameAmount) {
+        if (!FeatureSwitches.fastForward) {
+            return vanillaSteps;
+        }
         return PLANNER.stepsFor(vanillaSteps, frameAmount, System.nanoTime(), isPaused());
     }
 
     public static float scaleStepAmount(float stepAmount) {
+        if (!FeatureSwitches.fastForward) {
+            return stepAmount;
+        }
         return PLANNER.stepStarting(stepAmount, System.nanoTime());
     }
 
     public static void stepFinished() {
+        if (!FeatureSwitches.fastForward) {
+            return;
+        }
         PLANNER.stepFinished(System.nanoTime());
     }
 
