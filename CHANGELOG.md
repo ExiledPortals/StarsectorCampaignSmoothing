@@ -1,5 +1,11 @@
 # Campaign Smoothing Changelog
 
+Version 0.4.1 (2026-12-18)
+
+Save compatible.
+
+- Fixed a crash when hovering over Campaign Smoothing in LunaLib's settings list.
+
 Version 0.4.0 (2026-12-13)
 
 Save compatible.
