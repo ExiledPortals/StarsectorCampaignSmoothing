@@ -8,7 +8,6 @@ import com.fs.starfarer.api.campaign.LocationAPI;
 import com.fs.starfarer.api.campaign.SectorAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.ai.CampaignFleetAIAPI;
-import com.fs.starfarer.api.campaign.comm.IntelManagerAPI;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -73,17 +72,22 @@ public final class FeatureSwitchesTest {
     }
 
     private static void commRelayChecksEveryFrameWhenOff() {
-        IntelManagerAPI intel = stub(IntelManagerAPI.class, Map.of());
-        SectorEntityToken relay = stub(SectorEntityToken.class, Map.of());
+        int[] scans = {0};
+        SectorEntityToken relay = stub(SectorEntityToken.class, Map.of("hasTag", call -> true));
+        LocationAPI system = stub(LocationAPI.class, Map.of("getEntitiesWithTag", call -> {
+            scans[0]++;
+            return List.of(relay);
+        }));
         allOn();
-        CommRelayHook.nearestRelay(relay, intel);
-        check(CommRelayHook.playerFleetToCheck(intel) == null, "with the comm relay switch on a fresh answer is reused");
-        CommRelayHook.nearestRelay(null, intel);
+        CommRelayHook.relaysIn(system, "comm_relay");
+        CommRelayHook.relaysIn(system, "comm_relay");
+        check(scans[0] == 1, "with the comm relay switch on a fresh scan is reused");
         FeatureSwitches.applyForLoadedSave(true, true, true, true, false, true);
         for (int frame = 0; frame < 3; frame++) {
-            check(CommRelayHook.playerFleetToCheck(intel) == playerFleet, "with the comm relay switch off every frame searches");
-            check(CommRelayHook.nearestRelay(relay, intel) == relay, "with the comm relay switch off the search result is used");
+            check(CommRelayHook.relaysIn(system, "comm_relay").equals(List.of(relay)),
+                    "with the comm relay switch off the relays are found");
         }
+        check(scans[0] == 4, "with the comm relay switch off every frame scans, got " + scans[0]);
     }
 
     private static void hoverCheckLooksAtEveryObjectWhenOff() {

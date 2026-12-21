@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 
 public final class CommRelayPatch extends GamePatch {
 
@@ -13,26 +12,18 @@ public final class CommRelayPatch extends GamePatch {
     static final String TARGET_CLASS = "com/fs/starfarer/campaign/comms/v2/IntelManager";
     static final String HOOK_CLASS = "campaignsmoothing/agent/CommRelayHook";
 
-    static final String RANGE_CHECK = "isPlayerInRangeOfCommRelay";
-    static final String RANGE_CHECK_DESCRIPTOR = "()Z";
-
     private static final String ENTITY = "Lcom/fs/starfarer/api/campaign/SectorEntityToken;";
-    private static final String INTEL_MANAGER = "Lcom/fs/starfarer/api/campaign/comm/IntelManagerAPI;";
-    private static final MethodCall GET_SECTOR = MethodCall.staticMethod("com/fs/starfarer/api/Global", "getSector",
-            "()Lcom/fs/starfarer/api/campaign/SectorAPI;");
-    private static final MethodCall GET_PLAYER_FLEET = MethodCall.onInterface(
-            "com/fs/starfarer/api/campaign/SectorAPI", "getPlayerFleet",
-            "()Lcom/fs/starfarer/api/campaign/CampaignFleetAPI;");
-    private static final MethodCall RELAY_SEARCH = MethodCall.onClass(TARGET_CLASS, "findNearestCommRelayToReceive",
-            "(" + ENTITY + ")" + ENTITY);
-    private static final MethodCall FLEET_HOOK = MethodCall.staticMethod(HOOK_CLASS, "playerFleetToCheck",
-            "(" + INTEL_MANAGER + ")Lcom/fs/starfarer/api/campaign/CampaignFleetAPI;");
-    private static final MethodCall RELAY_HOOK = MethodCall.staticMethod(HOOK_CLASS, "nearestRelay",
-            "(" + ENTITY + INTEL_MANAGER + ")" + ENTITY);
+    static final String RELAY_SEARCH = "findNearestCommRelayToReceive";
+    static final String RELAY_SEARCH_DESCRIPTOR = "(" + ENTITY + ")" + ENTITY;
 
-    enum Call { SECTOR, PLAYER_FLEET, RELAY_SEARCH, OTHER }
+    private static final String RELAY_TAG = "comm_relay";
+    private static final String TAG_LOOKUP = "getEntitiesWithTag";
+    private static final String TAG_LOOKUP_DESCRIPTOR = "(Ljava/lang/String;)Ljava/util/List;";
+    private static final MethodCall RELAYS_HOOK = MethodCall.staticMethod(HOOK_CLASS, "relaysIn",
+            "(Lcom/fs/starfarer/api/campaign/LocationAPI;Ljava/lang/String;)Ljava/util/List;");
 
-    static final List<Call> VANILLA_CALLS = List.of(Call.SECTOR, Call.PLAYER_FLEET, Call.RELAY_SEARCH);
+    static final List<String> VANILLA_RELAY_LOOKUPS = List.of("com/fs/starfarer/campaign/Hyperspace",
+            "com/fs/starfarer/api/campaign/StarSystemAPI", "com/fs/starfarer/api/campaign/LocationAPI");
 
     public CommRelayPatch() {
         super(STATUS_PROPERTY, TARGET_CLASS);
@@ -40,67 +31,54 @@ public final class CommRelayPatch extends GamePatch {
 
     @Override
     Outcome patchTarget(byte[] classBytes) {
-        return Outcome.of(patch(classBytes), "patched IntelManager.isPlayerInRangeOfCommRelay",
-                "IntelManager.isPlayerInRangeOfCommRelay isn't the vanilla relay search, so another patch or a game"
+        return Outcome.of(patch(classBytes), "patched IntelManager.findNearestCommRelayToReceive",
+                "IntelManager.findNearestCommRelayToReceive isn't the vanilla relay search, so another patch or a game"
                         + " update changed it");
     }
 
     static byte[] patch(byte[] classBytes) {
-        if (!VANILLA_CALLS.equals(rangeCheckCalls(classBytes))) {
+        if (!VANILLA_RELAY_LOOKUPS.equals(relayLookups(classBytes))) {
             return null;
         }
         return ClassPatching.rewrite(classBytes, ClassWriter.COMPUTE_MAXS, (name, descriptor, method) ->
-                isRangeCheck(name, descriptor) ? new RelaySearchRedirect(method) : method);
+                isRelaySearch(name, descriptor) ? new RelayLookupRedirect(method) : method);
     }
 
-    static List<Call> rangeCheckCalls(byte[] classBytes) {
-        List<Call> calls = new ArrayList<>();
-        ClassPatching.scan(classBytes, (name, descriptor) -> !isRangeCheck(name, descriptor) ? null
-                : ClassPatching.callWatcher((opcode, owner, callName, callDescriptor) ->
-                        calls.add(callOf(opcode, owner, callName, callDescriptor))));
-        return calls;
+    static List<String> relayLookups(byte[] classBytes) {
+        List<String> lookupOwners = new ArrayList<>();
+        ClassPatching.scan(classBytes, (name, descriptor) -> !isRelaySearch(name, descriptor) ? null
+                : new InstructionVisitor(null) {
+                    @Override
+                    void visitCall(Instruction call, boolean isInterface) {
+                        if (isRelayLookup(call, previousInstruction()) || MethodCall.isStaticCallTo(call, HOOK_CLASS)) {
+                            lookupOwners.add(call.owner);
+                        }
+                    }
+                });
+        return lookupOwners;
     }
 
-    private static boolean isRangeCheck(String name, String descriptor) {
-        return RANGE_CHECK.equals(name) && RANGE_CHECK_DESCRIPTOR.equals(descriptor);
+    private static boolean isRelaySearch(String name, String descriptor) {
+        return RELAY_SEARCH.equals(name) && RELAY_SEARCH_DESCRIPTOR.equals(descriptor);
     }
 
-    private static Call callOf(int opcode, String owner, String name, String descriptor) {
-        if (GET_SECTOR.matches(opcode, owner, name, descriptor)) {
-            return Call.SECTOR;
-        }
-        if (GET_PLAYER_FLEET.matches(opcode, owner, name, descriptor)) {
-            return Call.PLAYER_FLEET;
-        }
-        if (RELAY_SEARCH.matches(opcode, owner, name, descriptor)) {
-            return Call.RELAY_SEARCH;
-        }
-        return Call.OTHER;
+    private static boolean isRelayLookup(Instruction call, Instruction loadedTag) {
+        return TAG_LOOKUP.equals(call.name) && TAG_LOOKUP_DESCRIPTOR.equals(call.descriptor)
+                && loadedTag != null && loadedTag.loadsConstant(RELAY_TAG);
     }
 
-    private static final class RelaySearchRedirect extends InstructionVisitor {
+    private static final class RelayLookupRedirect extends InstructionVisitor {
 
-        RelaySearchRedirect(MethodVisitor target) {
+        RelayLookupRedirect(MethodVisitor target) {
             super(target);
         }
 
         @Override
         void visitCall(Instruction call, boolean isInterface) {
-            switch (callOf(call.opcode, call.owner, call.name, call.descriptor)) {
-                case SECTOR:
-                    emitVariable(Opcodes.ALOAD, 0);
-                    break;
-                case PLAYER_FLEET:
-                    emitCall(FLEET_HOOK);
-                    break;
-                case RELAY_SEARCH:
-                    super.visitCall(call, isInterface);
-                    emitVariable(Opcodes.ALOAD, 0);
-                    emitCall(RELAY_HOOK);
-                    break;
-                default:
-                    super.visitCall(call, isInterface);
-                    break;
+            if (isRelayLookup(call, previousInstruction())) {
+                emitCall(RELAYS_HOOK);
+            } else {
+                super.visitCall(call, isInterface);
             }
         }
     }

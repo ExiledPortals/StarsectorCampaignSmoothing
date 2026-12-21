@@ -3,6 +3,8 @@ package campaignsmoothing;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Proxy;
+import java.util.List;
 import org.apache.log4j.BasicConfigurator;
 
 public final class AttachProof {
@@ -31,10 +33,9 @@ public final class AttachProof {
             {DISTANT_ENTITY_HOOK_CLASS, "updateFleetCounts", "(Lcom/fs/starfarer/campaign/fleet/CampaignFleet;)V"}
     };
     private static final String CAMPAIGN_ENGINE_CLASS = "com.fs.starfarer.campaign.CampaignEngine";
-    private static final String FLEET_HOOK_DESCRIPTOR =
-            "(Lcom/fs/starfarer/api/campaign/comm/IntelManagerAPI;)Lcom/fs/starfarer/api/campaign/CampaignFleetAPI;";
-    private static final String RELAY_HOOK_DESCRIPTOR = "(Lcom/fs/starfarer/api/campaign/SectorEntityToken;"
-            + "Lcom/fs/starfarer/api/campaign/comm/IntelManagerAPI;)Lcom/fs/starfarer/api/campaign/SectorEntityToken;";
+    private static final String LOCATION_API_CLASS = "com.fs.starfarer.api.campaign.LocationAPI";
+    private static final String RELAYS_HOOK_DESCRIPTOR =
+            "(Lcom/fs/starfarer/api/campaign/LocationAPI;Ljava/lang/String;)Ljava/util/List;";
 
     public static void main(String[] args) throws ClassNotFoundException {
         BasicConfigurator.configure();
@@ -60,7 +61,7 @@ public final class AttachProof {
                 && status.contains("patched CampaignState.advance")
                 && status.contains("patched BaseLocation.advance and advanceEvenIfPaused")
                 && status.contains("patched CampaignFleet.advance")
-                && status.contains("patched IntelManager.isPlayerInRangeOfCommRelay")
+                && status.contains("patched IntelManager.findNearestCommRelayToReceive")
                 && status.contains("patched the hover tooltip check")
                 && !status.contains("rejected");
         boolean hookVisibleToGame = isVisible(HOOK_CLASS, gameLoader) && isVisible(FAST_FORWARD_HOOK_CLASS, gameLoader)
@@ -81,13 +82,24 @@ public final class AttachProof {
     private static boolean commRelayHooksCallable(ClassLoader gameLoader) {
         try {
             Class<?> hook = Class.forName(COMM_RELAY_HOOK_CLASS, false, gameLoader);
-            MethodHandle fleetHook = MethodHandles.publicLookup().findStatic(hook, "playerFleetToCheck",
-                    MethodType.fromMethodDescriptorString(FLEET_HOOK_DESCRIPTOR, gameLoader));
-            MethodHandle relayHook = MethodHandles.publicLookup().findStatic(hook, "nearestRelay",
-                    MethodType.fromMethodDescriptorString(RELAY_HOOK_DESCRIPTOR, gameLoader));
-            Object fleet = fleetHook.invoke((Object) null);
-            Object relay = relayHook.invoke(fleet, null);
-            return fleet == null && relay == null;
+            MethodHandle relaysHook = MethodHandles.publicLookup().findStatic(hook, "relaysIn",
+                    MethodType.fromMethodDescriptorString(RELAYS_HOOK_DESCRIPTOR, gameLoader));
+            Class<?> locationApi = Class.forName(LOCATION_API_CLASS, false, gameLoader);
+            Object relaylessLocation = Proxy.newProxyInstance(gameLoader, new Class<?>[]{locationApi},
+                    (proxy, method, arguments) -> {
+                        switch (method.getName()) {
+                            case "getEntitiesWithTag":
+                                return List.of();
+                            case "hashCode":
+                                return System.identityHashCode(proxy);
+                            case "equals":
+                                return proxy == arguments[0];
+                            default:
+                                return null;
+                        }
+                    });
+            Object relays = relaysHook.invoke(relaylessLocation, "comm_relay");
+            return List.of().equals(relays);
         } catch (Throwable failure) {
             System.out.println("the comm relay hooks the patch calls failed: " + failure);
             return false;

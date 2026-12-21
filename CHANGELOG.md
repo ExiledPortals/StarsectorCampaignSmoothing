@@ -1,5 +1,11 @@
 # Campaign Smoothing Changelog
 
+Unreleased
+
+Save compatible.
+
+- The comm relay range check runs every frame again and only looks for new comm relays four times a second, so intel no longer arrives up to a quarter of a second late.
+
 Version 0.4.1 (2026-12-18)
 
 Save compatible.

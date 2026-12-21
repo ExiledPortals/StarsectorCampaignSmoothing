@@ -3,6 +3,7 @@ package campaignsmoothing.patcher;
 import static campaignsmoothing.patcher.PatchTestKit.check;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.List;
 
 public final class CommRelayPatchTest {
@@ -10,29 +11,27 @@ public final class CommRelayPatchTest {
     public static void main(String[] gameJars) throws IOException {
         for (String gameJar : gameJars) {
             byte[] original = PatchTestKit.readClass(gameJar, CommRelayPatch.TARGET_CLASS);
-            wrapsTheRelaySearch(gameJar, original);
+            redirectsTheThreeRelayLookups(gameJar, original);
             leavesAnAlreadyPatchedClassAlone(gameJar, original);
         }
         ignoresOtherClasses();
         PatchTestKit.finish("comm relay patch");
     }
 
-    private static void wrapsTheRelaySearch(String gameJar, byte[] original) {
-        check(CommRelayPatch.VANILLA_CALLS.equals(CommRelayPatch.rangeCheckCalls(original)),
-                gameJar + ": the range check is the vanilla relay search");
+    private static void redirectsTheThreeRelayLookups(String gameJar, byte[] original) {
+        check(CommRelayPatch.VANILLA_RELAY_LOOKUPS.equals(CommRelayPatch.relayLookups(original)),
+                gameJar + ": the relay search looks up the comm relay tag in hyperspace, nearby systems and the"
+                        + " player's location");
         byte[] patched = CommRelayPatch.patch(original);
         check(patched != null, gameJar + ": patch applies");
         if (patched == null) {
             return;
         }
-        check(CommRelayPatch.rangeCheckCalls(patched).equals(List.of(CommRelayPatch.Call.OTHER,
-                        CommRelayPatch.Call.RELAY_SEARCH, CommRelayPatch.Call.OTHER)),
-                gameJar + ": the player fleet comes from the hook and the search result goes through it");
         List<String> hookCalls = PatchTestKit.hookCalls(patched, CommRelayPatch.HOOK_CLASS);
-        check(hookCalls.equals(List.of("playerFleetToCheck", "nearestRelay")),
-                gameJar + ": the range check calls the two hooks in order, got " + hookCalls);
-        check(PatchTestKit.everyHookCallGetsThis(patched, CommRelayPatch.HOOK_CLASS),
-                gameJar + ": both hooks are given the intel manager");
+        check(hookCalls.equals(Collections.nCopies(3, "relaysIn")),
+                gameJar + ": all three tag lookups go through the hook, got " + hookCalls);
+        check(CommRelayPatch.relayLookups(patched).equals(Collections.nCopies(3, CommRelayPatch.HOOK_CLASS)),
+                gameJar + ": no tag lookup is left in the relay search");
     }
 
     private static void leavesAnAlreadyPatchedClassAlone(String gameJar, byte[] original) {

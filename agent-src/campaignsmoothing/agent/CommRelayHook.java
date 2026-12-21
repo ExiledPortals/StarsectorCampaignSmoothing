@@ -1,61 +1,67 @@
 package campaignsmoothing.agent;
 
-import com.fs.starfarer.api.Global;
-import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.LocationAPI;
-import com.fs.starfarer.api.campaign.SectorAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
-import com.fs.starfarer.api.campaign.comm.IntelManagerAPI;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.LongSupplier;
 
 public final class CommRelayHook {
 
     public static final String CACHE_PROPERTY = "campaignsmoothing.commRelay.cache";
 
-    static final long REFRESH_NANOS = 250_000_000L;
+    static final long RESCAN_NANOS = 250_000_000L;
 
     static LongSupplier nanoClock = System::nanoTime;
 
-    private static WeakReference<IntelManagerAPI> answeredFor = new WeakReference<>(null);
-    private static WeakReference<LocationAPI> answeredInLocation = new WeakReference<>(null);
-    private static WeakReference<SectorEntityToken> nearestRelay = new WeakReference<>(null);
-    private static boolean foundRelay;
-    private static long answeredAtNanos;
-    private static boolean skippedSearch;
+    private static final Map<LocationAPI, ScannedRelays> scannedRelaysByLocation = new WeakHashMap<>();
 
     private CommRelayHook() {
     }
 
-    public static CampaignFleetAPI playerFleetToCheck(IntelManagerAPI intelManager) {
-        CampaignFleetAPI playerFleet = playerFleet();
-        skippedSearch = FeatureSwitches.commRelay && playerFleet != null && answerIsFresh(intelManager, playerFleet.getContainingLocation());
-        return skippedSearch ? null : playerFleet;
-    }
-
-    public static SectorEntityToken nearestRelay(SectorEntityToken searchedRelay, IntelManagerAPI intelManager) {
-        if (skippedSearch) {
-            skippedSearch = false;
-            return nearestRelay.get();
+    public static List<SectorEntityToken> relaysIn(LocationAPI location, String tag) {
+        if (!FeatureSwitches.commRelay) {
+            return location.getEntitiesWithTag(tag);
         }
-        CampaignFleetAPI playerFleet = playerFleet();
-        answeredFor = new WeakReference<>(intelManager);
-        answeredInLocation = new WeakReference<>(playerFleet == null ? null : playerFleet.getContainingLocation());
-        nearestRelay = new WeakReference<>(searchedRelay);
-        foundRelay = searchedRelay != null;
-        answeredAtNanos = nanoClock.getAsLong();
-        return searchedRelay;
+        long nowNanos = nanoClock.getAsLong();
+        ScannedRelays scannedRelays = scannedRelaysByLocation.get(location);
+        List<SectorEntityToken> relays = scannedRelays == null ? null : scannedRelays.stillTagged(tag, nowNanos);
+        if (relays == null) {
+            relays = location.getEntitiesWithTag(tag);
+            scannedRelaysByLocation.put(location, new ScannedRelays(tag, relays, nowNanos));
+        }
+        return relays;
     }
 
-    private static boolean answerIsFresh(IntelManagerAPI intelManager, LocationAPI playerLocation) {
-        return playerLocation != null && intelManager == answeredFor.get()
-                && playerLocation == answeredInLocation.get()
-                && nanoClock.getAsLong() - answeredAtNanos < REFRESH_NANOS
-                && (!foundRelay || nearestRelay.get() != null);
-    }
+    private static final class ScannedRelays {
+        private final String tag;
+        private final List<WeakReference<SectorEntityToken>> relays = new ArrayList<>();
+        private final long scannedAtNanos;
 
-    private static CampaignFleetAPI playerFleet() {
-        SectorAPI sector = Global.getSector();
-        return sector == null ? null : sector.getPlayerFleet();
+        ScannedRelays(String tag, List<SectorEntityToken> relays, long scannedAtNanos) {
+            this.tag = tag;
+            this.scannedAtNanos = scannedAtNanos;
+            for (SectorEntityToken relay : relays) {
+                this.relays.add(new WeakReference<>(relay));
+            }
+        }
+
+        List<SectorEntityToken> stillTagged(String wantedTag, long nowNanos) {
+            if (!tag.equals(wantedTag) || nowNanos - scannedAtNanos >= RESCAN_NANOS) {
+                return null;
+            }
+            List<SectorEntityToken> taggedRelays = new ArrayList<>(relays.size());
+            for (WeakReference<SectorEntityToken> relayReference : relays) {
+                SectorEntityToken relay = relayReference.get();
+                if (relay == null || !relay.hasTag(tag)) {
+                    return null;
+                }
+                taggedRelays.add(relay);
+            }
+            return taggedRelays;
+        }
     }
 }

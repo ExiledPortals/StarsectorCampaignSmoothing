@@ -11,7 +11,7 @@ Campaign Smoothing attempts to make the campaign map less choppy by spreading th
 | When you fast-forward (including with SpeedUp) the game repeats the whole campaign update several times per frame. | Campaign Smoothing dynamically runs fewer, longer updates instead, so each frame does less work for the same game speed. |
 | In hyperspace, jump points, gravity wells, asteroids and NPC fleets update every frame, even when they're far from your fleet and off screen. | Those that are far from your fleet and off screen update every 8 frames instead. Fleets still move every frame. |
 | Moving the mouse over the map checks every object in the location (over 20,000 in a busy hyperspace). | Only the objects near the cursor are checked. |
-| The check for whether you're in comm relay range runs every frame. | It runs four times a second instead. |
+| The check for whether you're in comm relay range runs every frame and looks through every object in hyperspace for relays. | The check still runs every frame, but it remembers where the relays are and only looks for new ones four times a second. |
 
 ## Known differences from vanilla
 
@@ -21,7 +21,7 @@ Campaign Smoothing attempts to make the campaign map less choppy by spreading th
 - Uncolonised planets outside your system can react to changes up to about 0.7 in-game days late, which is about 7 seconds in real time.
 - When fast-forwarding, a very busy campaign can run slightly below the speed you picked (never more than 5% below the fastest your PC can manage) in exchange for smoother frames. The market delays above can also be up to twice as long.
 - NPC fleets far away from you in hyperspace and off screen can react up to about a tenth of a second late. They still move normally.
-- Intel that needs a comm relay can arrive up to a quarter of a second late.
+- A comm relay that's just been built or removed can take up to a quarter of a second to count.
 - Combat, the monthly economy update and anything that happens while paused are unchanged.
 - Overall, this should have no real effect on the mechanics of markets and hyperspace.
 

@@ -19,7 +19,7 @@ Campaign Smoothing attempts to make the campaign map less choppy by spreading th
 [tr][td][hr][/td][td][hr][/td][/tr]
 [tr][td]Moving the mouse over the map checks every object in the location (over 20,000 in a busy hyperspace).[/td][td]Only the objects near the cursor are checked.[/td][/tr]
 [tr][td][hr][/td][td][hr][/td][/tr]
-[tr][td]The check for whether you're in comm relay range runs every frame.[/td][td]It runs four times a second instead.[/td][/tr]
+[tr][td]The check for whether you're in comm relay range runs every frame and looks through every object in hyperspace for relays.[/td][td]The check still runs every frame, but it remembers where the relays are and only looks for new ones four times a second.[/td][/tr]
 [/table]
 
 [size=14pt][b]Known differences from vanilla[/b][/size]
@@ -32,7 +32,7 @@ Campaign Smoothing attempts to make the campaign map less choppy by spreading th
 [*]Uncolonised planets outside your system can react to changes up to about 0.7 in-game days late, which is about 7 seconds in real time.
 [*]When fast-forwarding, a very busy campaign can run slightly below the speed you picked (never more than 5% below the fastest your PC can manage) in exchange for smoother frames. The market delays above can also be up to twice as long.
 [*]NPC fleets far away from you in hyperspace and off screen can react up to about a tenth of a second late. They still move normally.
-[*]Intel that needs a comm relay can arrive up to a quarter of a second late.
+[*]A comm relay that's just been built or removed can take up to a quarter of a second to count.
 [*]Combat, the monthly economy update and anything that happens while paused are unchanged.
 [*]Overall, this should have no real effect on the mechanics of markets and hyperspace.
 [/list]
