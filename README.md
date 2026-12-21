@@ -35,7 +35,7 @@ For each mod, the report shows how much of the game's busy time went to work tha
 
 ## Compatibility
 
-Safe to add to or remove from an existing save. Works on Starsector 0.98.5a and 0.98a, with the vanilla launcher and with Fast Rendering. Also works with Mikohime on Java 27 and 28. Works alongside Starsector Prepatcher. While Prepatcher's market scheduler is on, Campaign Smoothing leaves market updates to it and keeps its other changes. Works with Ashes of the Domain. With LunaLib installed, each feature can be switched on or off on Campaign Smoothing's page in LunaLib's settings, and the change takes effect the next time you load a save.
+Safe to add to or remove from an existing save. Works on Starsector 0.98.5a and 0.98a, with the vanilla launcher and with Fast Rendering. Also works with Mikohime on Java 27 and 28. Works alongside Starsector Prepatcher. While Prepatcher's market scheduler is on, Campaign Smoothing leaves market updates to it and keeps its other changes. Works with AFAP. Works with Ashes of the Domain. With LunaLib installed, each feature can be switched on or off on Campaign Smoothing's page in LunaLib's settings, and the change takes effect the next time you load a save.
 
 ## Disclaimer
 

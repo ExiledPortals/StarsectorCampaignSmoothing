@@ -22,11 +22,17 @@ public final class RuntimePatcher {
     private static final Logger LOG = Logger.getLogger(RuntimePatcher.class);
     private static final String AGENT_FOLDER_NAME = "agent";
     private static final String AGENT_JAR_NAME = "CampaignSmoothingAgent.jar";
+    private static final String ATTACH_TRIED_PROPERTY = "campaignsmoothing.agent.attachTried";
 
     private RuntimePatcher() {
     }
 
+    public static boolean attachTriedInThisProcess() {
+        return System.getProperty(ATTACH_TRIED_PROPERTY) != null;
+    }
+
     public static String attach(String modFolder) {
+        System.setProperty(ATTACH_TRIED_PROPERTY, "true");
         if (System.getProperty(AGENT_LOADED_PROPERTY) != null) {
             return status();
         }

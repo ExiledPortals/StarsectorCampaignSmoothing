@@ -5,6 +5,7 @@ Unreleased
 Save compatible.
 
 - The comm relay range check runs every frame again and only looks for new comm relays four times a second, so intel no longer arrives up to a quarter of a second late.
+- Fixed the game closing at startup every second launch with AFAP installed. When the game starts from AFAP's cache, Campaign Smoothing now turns on its changes when you load a save.
 
 Version 0.4.1 (2026-12-18)
 
