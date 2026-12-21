@@ -1,6 +1,6 @@
 # Campaign Smoothing Changelog
 
-Unreleased
+Version 0.4.2 (2026-12-21)
 
 Save compatible.
 
