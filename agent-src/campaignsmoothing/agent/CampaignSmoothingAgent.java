@@ -16,6 +16,8 @@ public final class CampaignSmoothingAgent {
     private static final String ASM_JAR_NAME = "asm.jar";
     private static final String PLANET_MARKET_PATCH_CLASS = "campaignsmoothing.patcher.PlanetMarketPatch";
     private static final String PLANET_MARKET_TARGET_CLASS = "com.fs.starfarer.campaign.BaseCampaignEntity";
+    private static final String MARKET_LIST_PATCH_CLASS = "campaignsmoothing.patcher.MarketListPatch";
+    private static final String MARKET_LIST_TARGET_CLASS = "com.fs.starfarer.campaign.econ.Economy";
     private static final String FAST_FORWARD_PATCH_CLASS = "campaignsmoothing.patcher.FastForwardPatch";
     private static final String FAST_FORWARD_TARGET_CLASS = "com.fs.starfarer.campaign.CampaignState";
     private static final String DISTANT_ENTITY_PATCH_CLASS = "campaignsmoothing.patcher.DistantEntityPatch";
@@ -55,6 +57,10 @@ public final class CampaignSmoothingAgent {
         if (Integer.getInteger(PlanetMarketHook.TICKS_PER_CYCLE_PROPERTY, 1) > 1) {
             install(patcherLoader, PLANET_MARKET_PATCH_CLASS, instrumentation);
             targetClasses.add(PLANET_MARKET_TARGET_CLASS);
+        }
+        if (Boolean.getBoolean(MarketListHook.COPY_PROPERTY)) {
+            install(patcherLoader, MARKET_LIST_PATCH_CLASS, instrumentation);
+            targetClasses.add(MARKET_LIST_TARGET_CLASS);
         }
         if (FastForwardHook.parseMaxStep(System.getProperty(FastForwardHook.MAX_STEP_PROPERTY)) > 0f) {
             install(patcherLoader, FAST_FORWARD_PATCH_CLASS, instrumentation);

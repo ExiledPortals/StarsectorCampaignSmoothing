@@ -76,7 +76,7 @@ Invoke-Javac $gameClassPath $agentClasses @('agent-src') @('-Xlint:all')
 Invoke-Javac $AsmJar $patcherClasses @('patcher-src') @('-Xlint:all')
 Invoke-Javac "$modClasses;$gameClassPath" $testClasses @('test')
 Invoke-Javac $fixtureClasses $fixtureClasses @('test-fixtures')
-Invoke-Javac "$patcherClasses;$AsmJar" $patcherTestClasses @('test-patcher')
+Invoke-Javac "$patcherClasses;$AsmJar;$gameClassPath" $patcherTestClasses @('test-patcher')
 Invoke-Javac "$agentClasses;$gameClassPath" $agentTestClasses @('test-agent')
 
 $modJar = Join-Path $jarsFolder 'CampaignSmoothing.jar'
@@ -110,6 +110,7 @@ for ($installIndex = 1; $installIndex -lt $testedInstalls.Count; $installIndex++
 
 $patchedGameJars = @($testedInstalls | ForEach-Object { Join-Path $_ 'starsector-core\starfarer_obf.jar' })
 Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.PlanetMarketPatchTest') + $patchedGameJars) 'planet market patch checks failed'
+Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.MarketListPatchTest') + $patchedGameJars) 'market list patch checks failed'
 Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.FastForwardPatchTest') + $patchedGameJars) 'fast-forward patch checks failed'
 Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.DistantEntityPatchTest') + $patchedGameJars) 'distant entity patch checks failed'
 Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.CommRelayPatchTest') + $patchedGameJars) 'comm relay patch checks failed'
@@ -119,6 +120,7 @@ $gameVerificationFlags = @('-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerif
 Invoke-Tool "$jdk\java.exe" ($gameVerificationFlags + @('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses;$agentClasses", 'campaignsmoothing.patcher.ObfuscatedNameRelinkTest') + $patchedGameJars) 'obfuscated name relink checks failed'
 
 foreach ($install in $testedInstalls) {
+    Invoke-Tool "$jdk\java.exe" ($gameVerificationFlags + @('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses;$agentClasses;$(Get-GameClassPath $install)", 'campaignsmoothing.patcher.MarketListEditTest')) "market list edit checks failed on $install"
     Write-Host "Runtime attach proof on $install"
     $installJava = Join-Path $install 'jre\bin\java.exe'
     $proofClassPath = "$modClasses;$testClasses;$(Get-GameClassPath $install)"

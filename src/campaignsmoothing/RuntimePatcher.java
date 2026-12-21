@@ -6,6 +6,8 @@ public final class RuntimePatcher {
 
     public static final String AGENT_LOADED_PROPERTY = "campaignsmoothing.agent.loaded";
     public static final String PLANET_MARKET_PATCH_PROPERTY = "campaignsmoothing.agent.planetMarkets";
+    public static final String MARKET_LIST_PATCH_PROPERTY = "campaignsmoothing.agent.marketLists";
+    public static final String MARKET_LIST_COPY_PROPERTY = "campaignsmoothing.marketLists.copy";
     public static final String FAST_FORWARD_PATCH_PROPERTY = "campaignsmoothing.agent.fastForward";
     public static final String FAST_FORWARD_MAX_STEP_PROPERTY = "campaignsmoothing.fastForward.maxStepSeconds";
     public static final String FAST_FORWARD_MAX_SPEED_LOSS_PROPERTY = "campaignsmoothing.fastForward.maxSpeedLoss";
@@ -52,7 +54,8 @@ public final class RuntimePatcher {
 
     private static String status() {
         return System.getProperty(AGENT_LOADED_PROPERTY, "agent didn't report back") + "; planet markets: "
-                + System.getProperty(PLANET_MARKET_PATCH_PROPERTY, "off") + "; fast-forward: "
+                + System.getProperty(PLANET_MARKET_PATCH_PROPERTY, "off") + "; market lists: "
+                + System.getProperty(MARKET_LIST_PATCH_PROPERTY, "off") + "; fast-forward: "
                 + System.getProperty(FAST_FORWARD_PATCH_PROPERTY, "off") + "; distant hyperspace objects: "
                 + System.getProperty(DISTANT_ENTITY_PATCH_PROPERTY, "off") + "; distant hyperspace fleets: "
                 + System.getProperty(DISTANT_FLEET_PATCH_PROPERTY, "off") + "; comm relay range: "

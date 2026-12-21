@@ -1,5 +1,11 @@
 # Campaign Smoothing Changelog
 
+Unreleased
+
+Save compatible.
+
+- Fixed a crash, mostly right after leaving a system with your colonies, when Ashes of the Domain: Seats of Power and Industrial Evolution are both installed and the system has an Industrial Evolution relay and a hidden market. Mods that ask the game for a system's markets now each get their own copy of the list, so one mod changing it can no longer crash another.
+
 Version 0.4.2 (2026-12-21)
 
 Save compatible.

@@ -10,11 +10,13 @@ import org.apache.log4j.BasicConfigurator;
 public final class AttachProof {
 
     private static final String PLANET_MARKET_TARGET_CLASS = "com.fs.starfarer.campaign.BaseCampaignEntity";
+    private static final String MARKET_LIST_TARGET_CLASS = "com.fs.starfarer.campaign.econ.Economy";
     private static final String FAST_FORWARD_TARGET_CLASS = "com.fs.starfarer.campaign.CampaignState";
     private static final String DISTANT_ENTITY_TARGET_CLASS = "com.fs.starfarer.campaign.BaseLocation";
     private static final String FLEET_UPDATE_TARGET_CLASS = "com.fs.starfarer.campaign.fleet.CampaignFleet";
     private static final String COMM_RELAY_TARGET_CLASS = "com.fs.starfarer.campaign.comms.v2.IntelManager";
     private static final String HOOK_CLASS = "campaignsmoothing.agent.PlanetMarketHook";
+    private static final String MARKET_LIST_HOOK_CLASS = "campaignsmoothing.agent.MarketListHook";
     private static final String FAST_FORWARD_HOOK_CLASS = "campaignsmoothing.agent.FastForwardHook";
     private static final String DISTANT_ENTITY_HOOK_CLASS = "campaignsmoothing.agent.DistantEntityHook";
     private static final String COMM_RELAY_HOOK_CLASS = "campaignsmoothing.agent.CommRelayHook";
@@ -42,12 +44,14 @@ public final class AttachProof {
         String stagedModFolder = args[0];
         ClassLoader gameLoader = ClassLoader.getSystemClassLoader();
         Class.forName(PLANET_MARKET_TARGET_CLASS, false, gameLoader);
+        Class.forName(MARKET_LIST_TARGET_CLASS, false, gameLoader);
         Class.forName(FAST_FORWARD_TARGET_CLASS, false, gameLoader);
         Class.forName(DISTANT_ENTITY_TARGET_CLASS, false, gameLoader);
         Class.forName(COMM_RELAY_TARGET_CLASS, false, gameLoader);
         Class.forName(FLEET_UPDATE_TARGET_CLASS, false, gameLoader);
         loadTooltipManagerClass(gameLoader);
         System.setProperty(PlanetMarketHookAccess.TICKS_PER_CYCLE_PROPERTY, "8");
+        System.setProperty(RuntimePatcher.MARKET_LIST_COPY_PROPERTY, "true");
         System.setProperty(RuntimePatcher.FAST_FORWARD_MAX_STEP_PROPERTY, "0.0333");
         System.setProperty(RuntimePatcher.DISTANT_ENTITY_STEPS_PROPERTY, "8");
         System.setProperty(RuntimePatcher.DISTANT_ENTITY_FLEETS_PROPERTY, "true");
@@ -58,13 +62,15 @@ public final class AttachProof {
         System.out.println("attach status: " + status);
 
         boolean patched = status.contains("patched BaseCampaignEntity.advance")
+                && status.contains("patched Economy.getMarkets")
                 && status.contains("patched CampaignState.advance")
                 && status.contains("patched BaseLocation.advance and advanceEvenIfPaused")
                 && status.contains("patched CampaignFleet.advance")
                 && status.contains("patched IntelManager.findNearestCommRelayToReceive")
                 && status.contains("patched the hover tooltip check")
                 && !status.contains("rejected");
-        boolean hookVisibleToGame = isVisible(HOOK_CLASS, gameLoader) && isVisible(FAST_FORWARD_HOOK_CLASS, gameLoader)
+        boolean hookVisibleToGame = isVisible(HOOK_CLASS, gameLoader)
+                && isVisible(MARKET_LIST_HOOK_CLASS, gameLoader) && isVisible(FAST_FORWARD_HOOK_CLASS, gameLoader)
                 && isVisible(DISTANT_ENTITY_HOOK_CLASS, gameLoader) && isVisible(COMM_RELAY_HOOK_CLASS, gameLoader)
                 && isVisible(HOVER_CHECK_HOOK_CLASS, gameLoader) && isVisible(OBFUSCATED_NAME_LINKS_CLASS, gameLoader);
         System.out.println("hook visible to the game's class loader: " + hookVisibleToGame);

@@ -74,6 +74,7 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         if (!prepatcherSchedulesMarkets) {
             logPatchStatus("planet market patch", RuntimePatcher.PLANET_MARKET_PATCH_PROPERTY);
         }
+        logPatchStatus("market list patch", RuntimePatcher.MARKET_LIST_PATCH_PROPERTY);
         logPatchStatus("fast-forward patch", RuntimePatcher.FAST_FORWARD_PATCH_PROPERTY);
         logPatchStatus("hover tooltip patch", RuntimePatcher.HOVER_CHECK_PATCH_PROPERTY);
         if (prepatcherSchedulesMarkets) {
@@ -137,15 +138,19 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
 
     private static boolean configurePatcher() {
         int ticksPerCycle = ticksPerCycle();
-        boolean patchPlanetMarkets = ticksPerCycle > 1 && ModSettings.booleanOr(PATCH_PLANET_MARKETS_SETTING, true);
+        boolean staggerMarkets = ticksPerCycle > 1;
+        boolean patchPlanetMarkets = staggerMarkets && ModSettings.booleanOr(PATCH_PLANET_MARKETS_SETTING, true);
         float fastForwardMaxStep = ModSettings.floatOr(FAST_FORWARD_MAX_STEP_SETTING, DEFAULT_FAST_FORWARD_MAX_STEP);
         int distantStepsPerUpdate = ModSettings.intOr(DISTANT_STEPS_SETTING, DEFAULT_DISTANT_STEPS);
         boolean cacheCommRelay = ModSettings.booleanOr(COMM_RELAY_CACHE_SETTING, true);
         boolean fastHoverCheck = ModSettings.booleanOr(FAST_HOVER_CHECK_SETTING, true);
         boolean profilerHotkey = ModSettings.booleanOr(PROFILER_HOTKEY_SETTING, true);
-        if (!patchPlanetMarkets && fastForwardMaxStep <= 0f && distantStepsPerUpdate <= 1 && !cacheCommRelay
+        if (!staggerMarkets && fastForwardMaxStep <= 0f && distantStepsPerUpdate <= 1 && !cacheCommRelay
                 && !fastHoverCheck && !profilerHotkey) {
             return false;
+        }
+        if (staggerMarkets) {
+            System.setProperty(RuntimePatcher.MARKET_LIST_COPY_PROPERTY, "true");
         }
         if (patchPlanetMarkets) {
             System.setProperty(PlanetMarketHookAccess.TICKS_PER_CYCLE_PROPERTY, Integer.toString(ticksPerCycle));

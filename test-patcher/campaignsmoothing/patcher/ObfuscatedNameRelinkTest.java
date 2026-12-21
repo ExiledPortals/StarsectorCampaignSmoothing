@@ -50,6 +50,7 @@ public final class ObfuscatedNameRelinkTest {
 
     private static void patchedGameClassesKeepNoIllegalNames(String gameJar) throws IOException {
         checkPatched(gameJar, PlanetMarketPatch.TARGET_CLASS, PlanetMarketPatch::patch);
+        checkPatched(gameJar, MarketListPatch.TARGET_CLASS, MarketListPatch::patch);
         checkPatched(gameJar, FastForwardPatch.TARGET_CLASS, FastForwardPatch::patch);
         checkPatched(gameJar, DistantEntityPatch.TARGET_CLASS, DistantEntityPatch::patch);
         checkPatched(gameJar, FleetUpdatePatch.TARGET_CLASS, FleetUpdatePatch::patch);
