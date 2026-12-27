@@ -80,7 +80,7 @@ public final class DistantEntityPatch extends GamePatch {
         if (sites.entityLoopMethod == null) {
             return null;
         }
-        return ClassPatching.rewrite(classBytes, 0, (name, descriptor, method) -> {
+        return ClassPatching.rewrite(classBytes, (name, descriptor, method) -> {
             if (sites.entityLoopMethod.equals(name + descriptor)) {
                 return new EntityLoopRedirect(method);
             }

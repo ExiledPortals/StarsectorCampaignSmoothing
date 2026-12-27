@@ -69,13 +69,13 @@ final class PatchTestKit {
 
     static List<String> hookCalls(byte[] classBytes, String hookClass) {
         List<String> hookCalls = new ArrayList<>();
-        ClassPatching.scan(classBytes, (name, descriptor) -> ClassPatching.callWatcher(
+        ClassPatching.scanCalls(classBytes, (name, descriptor) -> true,
                 (opcode, owner, callName, callDescriptor) -> {
                     if (MethodCall.isStaticCallTo(new Instruction(opcode, Instruction.NO_VARIABLE, owner, callName,
                             callDescriptor), hookClass)) {
                         hookCalls.add(callName);
                     }
-                }));
+                });
         return hookCalls;
     }
 }

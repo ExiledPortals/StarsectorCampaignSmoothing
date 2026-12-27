@@ -183,7 +183,7 @@ public final class DistantEntityPatchTest {
     }
 
     private static byte[] withHookCallIn(byte[] original, String methodName) {
-        return ClassPatching.rewrite(original, 0, (name, descriptor, method) -> !methodName.equals(name) ? method
+        return ClassPatching.rewrite(original, (name, descriptor, method) -> !methodName.equals(name) ? method
                 : new MethodVisitor(Opcodes.ASM9, method) {
                     @Override
                     public void visitCode() {
@@ -196,7 +196,7 @@ public final class DistantEntityPatchTest {
 
     private static byte[] rewriteEntityLoop(byte[] original,
                                             UnaryOperator<MethodVisitor> rewriter) {
-        return ClassPatching.rewrite(original, 0, (name, descriptor, method) ->
+        return ClassPatching.rewrite(original, (name, descriptor, method) ->
                 DistantEntityPatch.ENTITY_LOOP_METHOD.equals(name) && descriptor.startsWith("(F")
                         ? rewriter.apply(method) : method);
     }
@@ -334,21 +334,21 @@ public final class DistantEntityPatchTest {
 
     private static Map<String, Integer> countCalls(byte[] classBytes) {
         Map<String, Integer> calls = new HashMap<>();
-        ClassPatching.scan(classBytes, (name, descriptor) -> {
-            if (!name.equals(DistantEntityPatch.ENTITY_LOOP_METHOD)
-                    && !name.equals(DistantEntityPatch.BOOKKEEPING_LOOP_METHOD)) {
-                return null;
-            }
-            return ClassPatching.callWatcher((opcode, owner, callName, callDescriptor) -> {
-                if (opcode == Opcodes.INVOKESTATIC && DistantEntityPatch.HOOK_CLASS.equals(owner)) {
-                    calls.merge(callName, 1, Integer::sum);
-                } else if (DistantEntityPatch.ENTITY_ADVANCE.matches(opcode, owner, callName, callDescriptor)) {
-                    calls.merge("entity advance", 1, Integer::sum);
-                } else if (DistantEntityPatch.ORBIT_ADVANCE.matches(opcode, owner, callName, callDescriptor)) {
-                    calls.merge("orbit advance", 1, Integer::sum);
-                }
-            });
-        });
+        ClassPatching.scanCalls(classBytes, DistantEntityPatchTest::isLoopMethod,
+                (opcode, owner, callName, callDescriptor) -> {
+                    if (opcode == Opcodes.INVOKESTATIC && DistantEntityPatch.HOOK_CLASS.equals(owner)) {
+                        calls.merge(callName, 1, Integer::sum);
+                    } else if (DistantEntityPatch.ENTITY_ADVANCE.matches(opcode, owner, callName, callDescriptor)) {
+                        calls.merge("entity advance", 1, Integer::sum);
+                    } else if (DistantEntityPatch.ORBIT_ADVANCE.matches(opcode, owner, callName, callDescriptor)) {
+                        calls.merge("orbit advance", 1, Integer::sum);
+                    }
+                });
         return calls;
+    }
+
+    private static boolean isLoopMethod(String name, String descriptor) {
+        return name.equals(DistantEntityPatch.ENTITY_LOOP_METHOD)
+                || name.equals(DistantEntityPatch.BOOKKEEPING_LOOP_METHOD);
     }
 }

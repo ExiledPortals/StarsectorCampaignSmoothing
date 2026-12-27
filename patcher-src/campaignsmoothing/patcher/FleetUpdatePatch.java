@@ -1,6 +1,5 @@
 package campaignsmoothing.patcher;
 
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -9,7 +8,7 @@ public final class FleetUpdatePatch extends GamePatch {
     public static final String STATUS_PROPERTY = "campaignsmoothing.agent.distantFleets";
 
     static final String TARGET_CLASS = "com/fs/starfarer/campaign/fleet/CampaignFleet";
-    static final String HOOK_CLASS = "campaignsmoothing/agent/DistantEntityHook";
+    static final String HOOK_CLASS = "campaignsmoothing/agent/DistantFleetHook";
 
     private static final String TARGET_METHOD = "advance";
     private static final String ADVANCE_DESCRIPTOR = "(F)V";
@@ -65,31 +64,31 @@ public final class FleetUpdatePatch extends GamePatch {
         if (calls[0] != 1 || calls[1] != 1) {
             return null;
         }
-        return ClassPatching.rewrite(classBytes, ClassWriter.COMPUTE_MAXS, (name, descriptor, method) ->
+        return ClassPatching.rewrite(classBytes, (name, descriptor, method) ->
                 isTargetMethod(name, descriptor) ? new FleetUpdateRedirect(method) : method);
     }
 
     static int[] countCalls(byte[] classBytes) {
         int[] aiAndLogisticsCalls = {0, 0};
-        ClassPatching.scan(classBytes, (name, descriptor) -> !isTargetMethod(name, descriptor) ? null
-                : ClassPatching.callWatcher((opcode, owner, callName, callDescriptor) -> {
+        ClassPatching.scanCalls(classBytes, FleetUpdatePatch::isTargetMethod,
+                (opcode, owner, callName, callDescriptor) -> {
                     if (AI_ADVANCE.matches(opcode, owner, callName, callDescriptor)) {
                         aiAndLogisticsCalls[0]++;
                     } else if (LOGISTICS_ADVANCE.matches(opcode, owner, callName, callDescriptor)) {
                         aiAndLogisticsCalls[1]++;
                     }
-                }));
+                });
         return aiAndLogisticsCalls;
     }
 
     static int countUpkeepCalls(byte[] classBytes) {
         int[] upkeepCalls = {0};
-        ClassPatching.scan(classBytes, (name, descriptor) -> !isTargetMethod(name, descriptor) ? null
-                : ClassPatching.callWatcher((opcode, owner, callName, callDescriptor) -> {
+        ClassPatching.scanCalls(classBytes, FleetUpdatePatch::isTargetMethod,
+                (opcode, owner, callName, callDescriptor) -> {
                     if (upkeepHookFor(opcode, owner, callName, callDescriptor) != null) {
                         upkeepCalls[0]++;
                     }
-                }));
+                });
         return upkeepCalls[0];
     }
 

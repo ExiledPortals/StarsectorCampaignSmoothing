@@ -39,7 +39,7 @@ public final class FastForwardPatch extends GamePatch {
             return null;
         }
         LoopSite loopSite = loopSites.get(0);
-        return ClassPatching.rewrite(classBytes, 0, (name, descriptor, method) ->
+        return ClassPatching.rewrite(classBytes, (name, descriptor, method) ->
                 loopSite.isIn(name, descriptor) ? new LoopRewriter(method, loopSite) : method);
     }
 
@@ -248,11 +248,6 @@ public final class FastForwardPatch extends GamePatch {
             } else if (instructionIndex == loopSite.engineAdvanceInstruction) {
                 emitCall(STEP_FINISHED_HOOK);
             }
-        }
-
-        @Override
-        public void visitMaxs(int maxStack, int maxLocals) {
-            super.visitMaxs(maxStack + 2, maxLocals);
         }
     }
 }

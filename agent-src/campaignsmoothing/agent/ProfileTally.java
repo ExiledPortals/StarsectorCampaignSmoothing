@@ -44,10 +44,6 @@ final class ProfileTally {
         garbageCollectionPauseSeconds += seconds;
     }
 
-    long gameThreadSamples() {
-        return gameThreadSamples;
-    }
-
     List<String> modsByShare() {
         Set<String> mods = new LinkedHashSet<>(samplesStartedBy.keySet());
         mods.addAll(samplesInOwnCode.keySet());
@@ -65,11 +61,11 @@ final class ProfileTally {
         StringBuilder report = new StringBuilder();
         report.append("Campaign Smoothing frame profile\n\n");
         report.append(String.format(Locale.ROOT, "Recorded %.0f s: %d samples of the game thread, one every %d ms"
-                + " while it was busy.%n%n", recordedSeconds, gameThreadSamples, samplePeriodMillis));
+                + " while it was busy.\n\n", recordedSeconds, gameThreadSamples, samplePeriodMillis));
         report.append("Started: share of the game thread's busy time spent on work this mod started, including the\n"
                 + "game code and other mods it called. Own code: share spent inside this mod's own code, not counting game code it called.\n"
                 + "Allocated: memory this mod's work allocated, which the garbage collector later has to clean up.\n\n");
-        report.append(String.format(Locale.ROOT, "%-40s %8s %9s %12s%n", "Mod", "Started", "Own code", "Allocated"));
+        report.append(String.format(Locale.ROOT, "%-40s %8s %9s %12s\n", "Mod", "Started", "Own code", "Allocated"));
         List<String> listed = new ArrayList<>();
         for (String mod : modsByShare()) {
             double started = startedShare(mod);
@@ -80,7 +76,7 @@ final class ProfileTally {
             listed.add(mod);
             String allocated = String.format(Locale.ROOT, "%.1f MB/s",
                     bytesAllocatedStartedBy.getOrDefault(mod, 0L) / BYTES_PER_MEGABYTE / Math.max(recordedSeconds, 1.0));
-            report.append(String.format(Locale.ROOT, "%-40s %7.1f%% %8s %12s%n", clip(mod, 40), started * 100.0,
+            report.append(String.format(Locale.ROOT, "%-40s %7.1f%% %8s %12s\n", clip(mod, 40), started * 100.0,
                     mod.equals(StackAttribution.NO_MOD) ? "-" : String.format(Locale.ROOT, "%.1f%%", ownCode * 100.0),
                     allocated));
         }
@@ -94,15 +90,15 @@ final class ProfileTally {
             methods.entrySet().stream()
                     .sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
                     .limit(METHODS_PER_MOD)
-                    .forEach(method -> report.append(String.format(Locale.ROOT, "  %5.1f%%  %s%n",
+                    .forEach(method -> report.append(String.format(Locale.ROOT, "  %5.1f%%  %s\n",
                             share(method.getValue()) * 100.0, method.getKey())));
         }
-        report.append(String.format(Locale.ROOT, "%nGarbage collection paused the game for %.2f s in total (%.1f%% of"
-                + " the recording).%n", garbageCollectionPauseSeconds,
+        report.append(String.format(Locale.ROOT, "\nGarbage collection paused the game for %.2f s in total (%.1f%% of"
+                + " the recording).\n", garbageCollectionPauseSeconds,
                 garbageCollectionPauseSeconds / Math.max(recordedSeconds, 1.0) * 100.0));
         if (truncatedSamples > 0) {
             report.append(String.format(Locale.ROOT, "%.1f%% of samples had call stacks too deep to see their start,"
-                    + " so their Started column counts the outermost mod still visible.%n", share(truncatedSamples) * 100.0));
+                    + " so their Started column counts the outermost mod still visible.\n", share(truncatedSamples) * 100.0));
         }
         report.append("\nMods that rewrite the game's own code, such as StarsectorPrepatcher, Fast Rendering and"
                 + " Campaign Smoothing's own patches,\ncount their changed game code as Starsector. Work a mod makes the"

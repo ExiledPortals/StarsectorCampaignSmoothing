@@ -74,7 +74,7 @@ public final class HoverCheckPatchTest {
     private static void refusesAChangedConstant(String gameJar, byte[] original, float vanilla, float changed,
                                                 String change) {
         int[] replaced = {0};
-        byte[] changedClass = ClassPatching.rewrite(original, 0, (name, descriptor, method) ->
+        byte[] changedClass = ClassPatching.rewrite(original, (name, descriptor, method) ->
                 new MethodVisitor(Opcodes.ASM9, method) {
                     @Override
                     public void visitLdcInsn(Object value) {

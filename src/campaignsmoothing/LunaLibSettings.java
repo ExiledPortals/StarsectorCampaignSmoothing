@@ -44,7 +44,8 @@ final class LunaLibSettings {
         try {
             Boolean value = (Boolean) getBoolean.invokeExact(modId, fieldId);
             return value == null ? fallback : value;
-        } catch (Throwable e) {
+        } catch (Throwable readFailure) {
+            logReadFailure(fieldId, fallback, readFailure);
             return fallback;
         }
     }
@@ -53,8 +54,14 @@ final class LunaLibSettings {
         try {
             Integer value = (Integer) getInt.invokeExact(modId, fieldId);
             return value == null ? fallback : value;
-        } catch (Throwable e) {
+        } catch (Throwable readFailure) {
+            logReadFailure(fieldId, fallback, readFailure);
             return fallback;
         }
+    }
+
+    private static void logReadFailure(String fieldId, Object fallback, Throwable readFailure) {
+        LOG.warn("Campaign Smoothing can't read " + fieldId + " from LunaLib's settings, so it uses " + fallback,
+                readFailure);
     }
 }

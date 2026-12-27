@@ -36,7 +36,7 @@ public final class ObfuscatedNameRelinkTest {
         check(ObfuscatedNameRelinker.illegalNames(settingsClass())
                         .containsAll(java.util.List.of(INSTANCE_METHOD, INSTANCE_FIELD)),
                 "the scan also finds obfuscated names a class declares itself");
-        byte[] relinked = ClassPatching.rewrite(caller, ClassWriter.COMPUTE_MAXS, (name, descriptor, method) -> method);
+        byte[] relinked = ClassPatching.rewrite(caller, (name, descriptor, method) -> method);
         check(ObfuscatedNameRelinker.illegalNames(relinked).isEmpty(), "the relinked caller keeps no illegal names, found "
                 + ObfuscatedNameRelinker.illegalNames(relinked));
         TestLoader loader = new TestLoader();

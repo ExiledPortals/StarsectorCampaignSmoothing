@@ -7,15 +7,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.ParseException;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.management.JMException;
 import javax.management.ObjectName;
 import jdk.jfr.Configuration;
+import jdk.jfr.FlightRecorder;
+import jdk.jfr.FlightRecorderListener;
 import jdk.jfr.Recording;
+import jdk.jfr.RecordingState;
 
 public final class FrameProfiler {
 
@@ -29,18 +34,31 @@ public final class FrameProfiler {
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
     private static final int MODS_IN_MESSAGE = 3;
     private static final double NANOS_PER_SECOND = 1_000_000_000.0;
+    private static final Duration LONGEST_RECORDING = Duration.ofMinutes(5);
+    private static final Duration LONGEST_SAVE = Duration.ofSeconds(30);
 
-    private static Recording recording;
-    private static Path recordingFile;
-    private static long gameThreadId;
-    private static long startedAtNanos;
+    private static volatile Recording recording;
+    private static RecordingJob recordingJob;
     private static boolean stackDepthConfigured;
-    private static volatile String finishedMessage;
+    private static boolean stopListenerAdded;
+    private static final AtomicReference<String> FINISHED_MESSAGE = new AtomicReference<>();
+
+    private record RecordingJob(Path file, long gameThreadId, long startedAtNanos, Duration longestRecording,
+                                String enabledMods) {
+        double recordedSeconds() {
+            double elapsedSeconds = (System.nanoTime() - startedAtNanos) / NANOS_PER_SECOND;
+            return Math.min(elapsedSeconds, longestRecording.toNanos() / NANOS_PER_SECOND);
+        }
+    }
 
     private FrameProfiler() {
     }
 
-    public static synchronized String start(String outputFolder) {
+    public static String start(String outputFolder, String enabledMods) {
+        return start(outputFolder, enabledMods, LONGEST_RECORDING);
+    }
+
+    static synchronized String start(String outputFolder, String enabledMods, Duration longestRecording) {
         if (recording != null) {
             return "a profile is already recording";
         }
@@ -48,46 +66,58 @@ public final class FrameProfiler {
             Path folder = Path.of(outputFolder);
             Files.createDirectories(folder);
             configureStackDepthOnce();
+            addStopListenerOnce();
             Recording newRecording = new Recording(Configuration.getConfiguration(RECORDING_SETTINGS));
             newRecording.setName("Campaign Smoothing frame profile");
             newRecording.enable(ProfileReport.EXECUTION_SAMPLE).withPeriod(Duration.ofMillis(SAMPLE_PERIOD_MILLIS));
             newRecording.enable(ProfileReport.NATIVE_METHOD_SAMPLE).withPeriod(Duration.ofMillis(SAMPLE_PERIOD_MILLIS));
             newRecording.setToDisk(true);
-            recordingFile = folder.resolve(FILE_PREFIX + LocalDateTime.now().format(FILE_TIME) + ".jfr");
-            newRecording.setDestination(recordingFile);
-            newRecording.start();
+            newRecording.setDuration(longestRecording);
+            Path file = folder.resolve(FILE_PREFIX + LocalDateTime.now().format(FILE_TIME) + ".jfr");
+            newRecording.setDestination(file);
+            recordingJob = new RecordingJob(file, Thread.currentThread().getId(), System.nanoTime(), longestRecording,
+                    enabledMods);
             recording = newRecording;
-            gameThreadId = Thread.currentThread().getId();
-            startedAtNanos = System.nanoTime();
+            newRecording.start();
             return null;
         } catch (IOException | ParseException | RuntimeException startFailure) {
             recording = null;
+            recordingJob = null;
             return "the profile couldn't start: " + startFailure;
         }
     }
 
-    public static synchronized String stop(String enabledMods) {
-        if (recording == null) {
-            return "no profile is recording";
+    public static String stop() {
+        Recording running;
+        synchronized (FrameProfiler.class) {
+            if (recording == null) {
+                return "no profile is recording";
+            }
+            running = recording;
         }
-        Recording finished = recording;
-        Path finishedFile = recordingFile;
-        long threadId = gameThreadId;
-        double recordedSeconds = recordedSeconds();
-        recording = null;
-        try {
-            finished.stop();
-        } catch (RuntimeException stopFailure) {
-            finished.close();
-            return "the profile couldn't be saved: " + stopFailure;
+        if (running.getState() == RecordingState.RUNNING) {
+            try {
+                running.stop();
+                writeReportOnce(running);
+                return null;
+            } catch (RuntimeException stopFailure) {
+                if (running.getState() == RecordingState.RUNNING) {
+                    forget(running);
+                    running.close();
+                    return "the profile couldn't be saved: " + stopFailure;
+                }
+            }
         }
-        finished.close();
-        Thread reportWriter = new Thread(() -> writeReport(finishedFile, threadId, recordedSeconds, enabledMods),
-                "Campaign Smoothing profile report");
-        reportWriter.setDaemon(true);
-        reportWriter.setPriority(Thread.MIN_PRIORITY);
-        reportWriter.start();
+        if (running.getState() == RecordingState.STOPPED && !savingGaveUp(running)) {
+            return "the profile is still being saved";
+        }
+        writeReportOnce(running);
         return null;
+    }
+
+    private static boolean savingGaveUp(Recording stopped) {
+        Instant stopTime = stopped.getStopTime();
+        return stopTime != null && Duration.between(stopTime, Instant.now()).compareTo(LONGEST_SAVE) > 0;
     }
 
     public static synchronized boolean isRecording() {
@@ -95,13 +125,60 @@ public final class FrameProfiler {
     }
 
     public static synchronized double recordedSeconds() {
-        return recording == null ? 0.0 : (System.nanoTime() - startedAtNanos) / NANOS_PER_SECOND;
+        return recordingJob == null ? 0.0 : recordingJob.recordedSeconds();
     }
 
     public static String takeFinishedMessage() {
-        String message = finishedMessage;
-        finishedMessage = null;
-        return message;
+        return FINISHED_MESSAGE.getAndSet(null);
+    }
+
+    private static void writeReportOnce(Recording stopped) {
+        RecordingJob job = forget(stopped);
+        if (job == null) {
+            return;
+        }
+        double recordedSeconds = recordedSeconds(stopped, job);
+        Thread reportWriter = new Thread(() -> {
+            stopped.close();
+            writeReport(job.file(), job.gameThreadId(), recordedSeconds, job.enabledMods());
+        }, "Campaign Smoothing profile report");
+        reportWriter.setDaemon(true);
+        reportWriter.setPriority(Thread.MIN_PRIORITY);
+        reportWriter.start();
+    }
+
+    private static double recordedSeconds(Recording stopped, RecordingJob job) {
+        Instant startTime = stopped.getStartTime();
+        Instant stopTime = stopped.getStopTime();
+        if (startTime == null || stopTime == null) {
+            return job.recordedSeconds();
+        }
+        return Duration.between(startTime, stopTime).toNanos() / NANOS_PER_SECOND;
+    }
+
+    private static synchronized RecordingJob forget(Recording finished) {
+        if (recording != finished) {
+            return null;
+        }
+        RecordingJob job = recordingJob;
+        recording = null;
+        recordingJob = null;
+        return job;
+    }
+
+    private static synchronized void addStopListenerOnce() {
+        if (stopListenerAdded) {
+            return;
+        }
+        FlightRecorder.addListener(new FlightRecorderListener() {
+            @Override
+            public void recordingStateChanged(Recording changed) {
+                if (changed == recording && changed.getState() == RecordingState.CLOSED) {
+                    writeReportOnce(changed);
+                }
+            }
+        });
+        stopListenerAdded = true;
     }
 
     static String writeReport(Path recordingPath, long threadId, double recordedSeconds, String enabledMods) {
@@ -116,7 +193,7 @@ public final class FrameProfiler {
             message = "Campaign Smoothing saved the recording to " + recordingPath
                     + " but couldn't write its report: " + reportFailure;
         }
-        finishedMessage = message;
+        FINISHED_MESSAGE.set(message);
         return message;
     }
 

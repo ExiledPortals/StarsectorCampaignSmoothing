@@ -152,24 +152,24 @@ public final class DistantEntityHookTest {
         }
 
         void runAiAndLogistics(float amount) {
-            DistantEntityHook.beginFleetUpkeep(api, amount);
+            DistantFleetHook.beginFleetUpkeep(api, amount);
             if (duringUpdate != null) {
                 duringUpdate.run();
             }
             if (!aiSwitchedOff) {
-                DistantEntityHook.advanceFleetAi(ai, amount, api);
+                DistantFleetHook.advanceFleetAi(ai, amount, api);
             }
-            float days = DistantEntityHook.logisticsDaysFor(api, amount / 10f);
+            float days = DistantFleetHook.logisticsDaysFor(api, amount / 10f);
             if (days != DistantEntityHook.SKIPPED) {
                 logisticsDays += days;
             }
-            float upkeepSeconds = DistantEntityHook.upkeepShareFor(api, amount);
+            float upkeepSeconds = DistantFleetHook.upkeepShareFor(api, amount);
             if (upkeepSeconds != DistantEntityHook.SKIPPED) {
                 upkeepCalls++;
                 upkeepAmount += upkeepSeconds;
-                upkeepDays += DistantEntityHook.upkeepShareFor(api, amount / 10f);
+                upkeepDays += DistantFleetHook.upkeepShareFor(api, amount / 10f);
             }
-            DistantEntityHook.endFleetUpkeep(api);
+            DistantFleetHook.endFleetUpkeep(api);
         }
     }
 

@@ -31,18 +31,18 @@ public final class PlanetMarketPatch extends GamePatch {
         if (countMarketAdvanceCalls(classBytes) != 1) {
             return null;
         }
-        return ClassPatching.rewrite(classBytes, 0, (name, descriptor, method) ->
+        return ClassPatching.rewrite(classBytes, (name, descriptor, method) ->
                 isTargetMethod(name, descriptor) ? new MarketAdvanceRedirect(method) : method);
     }
 
     static int countMarketAdvanceCalls(byte[] classBytes) {
         int[] marketAdvanceCalls = {0};
-        ClassPatching.scan(classBytes, (name, descriptor) -> !isTargetMethod(name, descriptor) ? null
-                : ClassPatching.callWatcher((opcode, owner, callName, callDescriptor) -> {
+        ClassPatching.scanCalls(classBytes, PlanetMarketPatch::isTargetMethod,
+                (opcode, owner, callName, callDescriptor) -> {
                     if (MARKET_ADVANCE.matches(opcode, owner, callName, callDescriptor)) {
                         marketAdvanceCalls[0]++;
                     }
-                }));
+                });
         return marketAdvanceCalls[0];
     }
 

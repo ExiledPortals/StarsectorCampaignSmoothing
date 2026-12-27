@@ -5,6 +5,7 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import java.util.function.BiPredicate;
 
 final class ClassPatching {
 
@@ -19,9 +20,9 @@ final class ClassPatching {
     private ClassPatching() {
     }
 
-    static byte[] rewrite(byte[] classBytes, int writerFlags, MethodRewriter rewriter) {
+    static byte[] rewrite(byte[] classBytes, MethodRewriter rewriter) {
         ClassReader reader = new ClassReader(classBytes);
-        ClassWriter writer = new ClassWriter(writerFlags);
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
             public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
@@ -32,6 +33,10 @@ final class ClassPatching {
             }
         }, 0);
         return writer.toByteArray();
+    }
+
+    static void scanCalls(byte[] classBytes, BiPredicate<String, String> scannedMethods, CallListener listener) {
+        scan(classBytes, (name, descriptor) -> scannedMethods.test(name, descriptor) ? callWatcher(listener) : null);
     }
 
     static void scan(byte[] classBytes, MethodScanner scanner) {
@@ -49,7 +54,7 @@ final class ClassPatching {
                 && descriptor.indexOf(';') == descriptor.length() - 3;
     }
 
-    static MethodVisitor callWatcher(CallListener listener) {
+    private static MethodVisitor callWatcher(CallListener listener) {
         return new MethodVisitor(Opcodes.ASM9) {
             @Override
             public void visitMethodInsn(int opcode, String owner, String name, String descriptor,

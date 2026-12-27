@@ -14,15 +14,13 @@ final class ProfilerAccess {
     private final MethodHandle start;
     private final MethodHandle stop;
     private final MethodHandle isRecording;
-    private final MethodHandle recordedSeconds;
     private final MethodHandle takeFinishedMessage;
 
     private ProfilerAccess(MethodHandles.Lookup lookup, Class<?> profilerClass) throws ReflectiveOperationException {
-        MethodType textToText = MethodType.methodType(String.class, String.class);
-        start = lookup.findStatic(profilerClass, "start", textToText);
-        stop = lookup.findStatic(profilerClass, "stop", textToText);
+        start = lookup.findStatic(profilerClass, "start",
+                MethodType.methodType(String.class, String.class, String.class));
+        stop = lookup.findStatic(profilerClass, "stop", MethodType.methodType(String.class));
         isRecording = lookup.findStatic(profilerClass, "isRecording", MethodType.methodType(boolean.class));
-        recordedSeconds = lookup.findStatic(profilerClass, "recordedSeconds", MethodType.methodType(double.class));
         takeFinishedMessage = lookup.findStatic(profilerClass, "takeFinishedMessage",
                 MethodType.methodType(String.class));
     }
@@ -44,17 +42,17 @@ final class ProfilerAccess {
         }
     }
 
-    String start(String outputFolder) {
+    String start(String outputFolder, String enabledMods) {
         try {
-            return (String) start.invokeExact(outputFolder);
+            return (String) start.invokeExact(outputFolder, enabledMods);
         } catch (Throwable e) {
             return "the profile couldn't start: " + e;
         }
     }
 
-    String stop(String enabledMods) {
+    String stop() {
         try {
-            return (String) stop.invokeExact(enabledMods);
+            return (String) stop.invokeExact();
         } catch (Throwable e) {
             return "the profile couldn't be saved: " + e;
         }
@@ -65,14 +63,6 @@ final class ProfilerAccess {
             return (boolean) isRecording.invokeExact();
         } catch (Throwable e) {
             return false;
-        }
-    }
-
-    double recordedSeconds() {
-        try {
-            return (double) recordedSeconds.invokeExact();
-        } catch (Throwable e) {
-            return 0.0;
         }
     }
 

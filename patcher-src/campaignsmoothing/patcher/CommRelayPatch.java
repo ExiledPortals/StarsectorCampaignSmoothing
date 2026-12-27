@@ -2,7 +2,6 @@ package campaignsmoothing.patcher;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 
 public final class CommRelayPatch extends GamePatch {
@@ -40,7 +39,7 @@ public final class CommRelayPatch extends GamePatch {
         if (!VANILLA_RELAY_LOOKUPS.equals(relayLookups(classBytes))) {
             return null;
         }
-        return ClassPatching.rewrite(classBytes, ClassWriter.COMPUTE_MAXS, (name, descriptor, method) ->
+        return ClassPatching.rewrite(classBytes, (name, descriptor, method) ->
                 isRelaySearch(name, descriptor) ? new RelayLookupRedirect(method) : method);
     }
 

@@ -31,21 +31,21 @@ public final class MarketListPatch extends GamePatch {
         if (!looksUpTheLiveListOnly(classBytes)) {
             return null;
         }
-        return ClassPatching.rewrite(classBytes, 0, (name, descriptor, method) ->
+        return ClassPatching.rewrite(classBytes, (name, descriptor, method) ->
                 isTargetMethod(name, descriptor) ? new CopyAfterLookup(method) : method);
     }
 
     private static boolean looksUpTheLiveListOnly(byte[] classBytes) {
         int[] liveListLookups = {0};
         int[] otherCalls = {0};
-        ClassPatching.scan(classBytes, (name, descriptor) -> !isTargetMethod(name, descriptor) ? null
-                : ClassPatching.callWatcher((opcode, owner, callName, callDescriptor) -> {
+        ClassPatching.scanCalls(classBytes, MarketListPatch::isTargetMethod,
+                (opcode, owner, callName, callDescriptor) -> {
                     if (LIVE_LIST_LOOKUP.matches(opcode, owner, callName, callDescriptor)) {
                         liveListLookups[0]++;
                     } else {
                         otherCalls[0]++;
                     }
-                }));
+                });
         return liveListLookups[0] == 1 && otherCalls[0] == 0;
     }
 

@@ -9,15 +9,7 @@ import com.fs.starfarer.api.campaign.NascentGravityWellAPI;
 import com.fs.starfarer.api.campaign.OrbitAPI;
 import com.fs.starfarer.api.campaign.SectorAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
-import com.fs.starfarer.api.campaign.ai.CampaignFleetAIAPI;
-import com.fs.starfarer.api.combat.HullModEffect;
 import com.fs.starfarer.api.combat.ViewportAPI;
-import com.fs.starfarer.api.fleet.FleetMemberAPI;
-import com.fs.starfarer.campaign.BuffManager;
-import com.fs.starfarer.campaign.fleet.CampaignFleet;
-import com.fs.starfarer.campaign.fleet.LogisticsModule;
-import com.fs.starfarer.campaign.fleet.MutableFleetStats;
-import com.fs.starfarer.rpg.Person;
 import org.lwjgl.util.vector.Vector2f;
 
 public final class DistantEntityHook {
@@ -36,10 +28,6 @@ public final class DistantEntityHook {
     private static final StaggerWindow WINDOW = new StaggerWindow(STEPS_PER_UPDATE);
     private static final HeldTime ENTITY_TIME = new HeldTime();
     private static final HeldTimeInLoopOrder ENTITY_TIME_IN_LOOP_ORDER = new HeldTimeInLoopOrder(ENTITY_TIME);
-    private static final HeldTime FLEET_AI_TIME = new HeldTime();
-    private static final HeldTime FLEET_LOGISTICS_DAYS = new HeldTime();
-    private static final HeldTime FLEET_UPKEEP_TIME = new HeldTime();
-    private static final FleetUpkeepDecisions FLEET_UPKEEP = new FleetUpkeepDecisions();
     private static final DistanceChecks DISTANCE_CHECKS = new DistanceChecks();
     private static final ClassValue<Boolean> STAGGERED_TYPE = new ClassValue<>() {
         @Override
@@ -93,9 +81,7 @@ public final class DistantEntityHook {
         ENTITY_TIME_IN_LOOP_ORDER.beginStep(step);
         if (startsNewWindow) {
             ENTITY_TIME.dropUnused(step);
-            FLEET_AI_TIME.dropUnused(step);
-            FLEET_LOGISTICS_DAYS.dropUnused(step);
-            FLEET_UPKEEP_TIME.dropUnused(step);
+            DistantFleetHook.dropUnused(step);
         }
         staggering = true;
     }
@@ -142,7 +128,7 @@ public final class DistantEntityHook {
                 entityAmount = amount;
                 return false;
             }
-            entityAmount = withHeldTime(entity, System.identityHashCode(entity), amount, ENTITY_TIME);
+            entityAmount = amount + ENTITY_TIME.takeHeld(entity, System.identityHashCode(entity));
             return false;
         }
         int recorded = DISTANCE_CHECKS.recall(entity);
@@ -184,109 +170,20 @@ public final class DistantEntityHook {
         orbit.advance(entityAmount);
     }
 
-    public static void advanceFleetAi(CampaignFleetAIAPI ai, float amount, CampaignFleetAPI fleet) {
-        float fleetAmount = fleetAmountFor(fleet, ai, amount, FLEET_AI_TIME);
-        if (fleetAmount != SKIPPED) {
-            ai.advance(fleetAmount);
-        }
+    static boolean isStaggering() {
+        return staggering;
     }
 
-    public static void advanceFleetLogistics(LogisticsModule logistics, float days, CampaignFleetAPI fleet) {
-        float fleetDays = logisticsDaysFor(fleet, days);
-        if (fleetDays != SKIPPED) {
-            logistics.advance(fleetDays);
-        }
+    static SectorEntityToken advancingEntity() {
+        return advancingEntity;
     }
 
-    static float logisticsDaysFor(CampaignFleetAPI fleet, float days) {
-        return fleetAmountFor(fleet, fleet, days, FLEET_LOGISTICS_DAYS);
+    static long currentStep() {
+        return WINDOW.currentStep();
     }
 
-    public static void beginFleetUpkeep(CampaignFleetAPI fleet, float amount) {
-        float upkeepAmount = amount > 0f ? fleetAmountFor(fleet, fleet, amount, FLEET_UPKEEP_TIME) : amount;
-        FLEET_UPKEEP.remember(fleet, amount, upkeepAmount);
-    }
-
-    public static void endFleetUpkeep(CampaignFleetAPI fleet) {
-        FLEET_UPKEEP.end(fleet);
-    }
-
-    static float upkeepShareFor(CampaignFleetAPI fleet, float vanillaValue) {
-        return FLEET_UPKEEP.shareOf(fleet, vanillaValue, SKIPPED);
-    }
-
-    public static void advanceFleetPerson(Person person, float amount, CampaignFleetAPI fleet) {
-        float personAmount = upkeepShareFor(fleet, amount);
-        if (personAmount != SKIPPED) {
-            person.advance(personAmount);
-        } else {
-            person.setAdvanced(true);
-        }
-    }
-
-    public static void advanceFleetStats(MutableFleetStats stats, float days, CampaignFleetAPI fleet) {
-        float statDays = upkeepShareFor(fleet, days);
-        if (statDays != SKIPPED) {
-            stats.advance(statDays);
-        }
-    }
-
-    public static void advanceMemberBuffs(BuffManager buffs, float days, CampaignFleetAPI fleet) {
-        float buffDays = upkeepShareFor(fleet, days);
-        if (buffDays != SKIPPED) {
-            buffs.advance(buffDays);
-        }
-    }
-
-    public static void advanceHullModInCampaign(HullModEffect effect, FleetMemberAPI member, float amount,
-                                                CampaignFleetAPI fleet) {
-        float hullModAmount = upkeepShareFor(fleet, amount);
-        if (hullModAmount != SKIPPED) {
-            effect.advanceInCampaign(member, hullModAmount);
-        }
-    }
-
-    public static void updateFleetCounts(CampaignFleet fleet) {
-        if (upkeepShareFor(fleet, 0f) != SKIPPED) {
-            fleet.updateCounts();
-        }
-    }
-
-    private static float fleetAmountFor(CampaignFleetAPI fleet, Object holder, float amount, HeldTime heldTime) {
-        if (fleet != advancingEntity || !FeatureSwitches.distantFleets || (!staggering && !heldTime.isHoldingTime())
-                || fleet.isPlayerFleet()) {
-            return amount;
-        }
-        int identity = System.identityHashCode(holder);
-        if (!staggering) {
-            return withHeldTime(holder, identity, amount, heldTime);
-        }
-        boolean updatesEveryStep = fleet.getBattle() != null || fleet.wasSlowMoving();
-        return amountFor(holder, identity, amount, !updatesEveryStep && isFar(fleet), updatesEveryStep, heldTime);
-    }
-
-    private static float amountFor(Object holder, int identity, float amount, boolean far,
-                                   boolean updatesEveryStep, HeldTime heldTime) {
-        long step = WINDOW.currentStep();
-        int record = heldTime.find(holder, identity);
-        boolean catchesUpAfterUpdatingEveryStep = record != HeldTime.NOT_HELD
-                && heldTime.wasUpdatedEveryStepIn(record, step - 1);
-        if (far && !WINDOW.isDue(identity) && !catchesUpAfterUpdatingEveryStep) {
-            heldTime.hold(record != HeldTime.NOT_HELD ? record : heldTime.add(holder, identity), amount, step);
-            return SKIPPED;
-        }
-        if (updatesEveryStep) {
-            if (record == HeldTime.NOT_HELD) {
-                record = heldTime.add(holder, identity);
-            }
-            heldTime.markUpdatedEveryStep(record, step);
-        }
-        return record == HeldTime.NOT_HELD ? amount : amount + heldTime.release(record, step);
-    }
-
-    private static float withHeldTime(Object holder, int identity, float amount, HeldTime heldTime) {
-        int record = heldTime.find(holder, identity);
-        return record == HeldTime.NOT_HELD ? amount : amount + heldTime.release(record);
+    static boolean isDue(int identity) {
+        return WINDOW.isDue(identity);
     }
 
     private static SectorAPI hyperspaceSector(LocationAPI location) {
@@ -320,10 +217,7 @@ public final class DistantEntityHook {
         WINDOW.reset();
         ENTITY_TIME.forget();
         ENTITY_TIME_IN_LOOP_ORDER.forget();
-        FLEET_AI_TIME.forget();
-        FLEET_LOGISTICS_DAYS.forget();
-        FLEET_UPKEEP_TIME.forget();
-        FLEET_UPKEEP.forget();
+        DistantFleetHook.forget();
     }
 
     private static boolean staggersIn(LocationAPI location, SectorAPI sector) {
@@ -366,7 +260,7 @@ public final class DistantEntityHook {
         return staggeredType;
     }
 
-    private static boolean isFar(SectorEntityToken entity) {
+    static boolean isFar(SectorEntityToken entity) {
         Vector2f entityLocation = entity.getLocation();
         if (entityLocation == null) {
             return false;

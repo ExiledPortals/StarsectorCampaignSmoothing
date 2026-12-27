@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ public final class FrameProfilerTest {
             theOutermostModStartedTheWork();
             dispatchingModsPassTheWorkOn();
             aRecordingOfBusyModCodeBlamesThatMod(workFolder.resolve("profiles"), enabledMods);
+            aRecordingStopsAndReportsByItselfAtItsLongestLength(workFolder.resolve("short profiles"), enabledMods);
         } finally {
             deleteQuietly(workFolder);
         }
@@ -117,14 +119,14 @@ public final class FrameProfilerTest {
     private static void aRecordingOfBusyModCodeBlamesThatMod(Path profilesFolder, String enabledMods) throws Exception {
         FrameProfiler.takeFinishedMessage();
         check(!FrameProfiler.isRecording(), "nothing records before the hotkey");
-        check(FrameProfiler.stop(enabledMods) != null, "stopping without a recording reports that");
-        String startFailure = FrameProfiler.start(profilesFolder.toString());
+        check(FrameProfiler.stop() != null, "stopping without a recording reports that");
+        String startFailure = FrameProfiler.start(profilesFolder.toString(), enabledMods);
         check(startFailure == null, "the recording starts: " + startFailure);
         check(FrameProfiler.isRecording(), "the profiler says it is recording");
-        check(FrameProfiler.start(profilesFolder.toString()) != null, "a second start is refused");
+        check(FrameProfiler.start(profilesFolder.toString(), enabledMods) != null, "a second start is refused");
         BusyWork.spinFor(BUSY_NANOS);
         check(FrameProfiler.recordedSeconds() >= 2.5, "the recorded time counts up");
-        check(FrameProfiler.stop(enabledMods) == null, "the recording stops");
+        check(FrameProfiler.stop() == null, "the recording stops");
         check(!FrameProfiler.isRecording(), "the profiler stops recording");
         String message = waitForReport();
         check(message != null && message.contains("Busiest mods: " + FIXTURE_MOD),
@@ -144,6 +146,19 @@ public final class FrameProfilerTest {
         check(reportText.contains("fixturemod.BusyWork.spinFor"), "the report names the busy method");
         check(Files.exists(report.resolveSibling(report.getFileName().toString().replace(".txt", ".jfr"))),
                 "the raw recording is kept for Mission Control");
+    }
+
+    private static void aRecordingStopsAndReportsByItselfAtItsLongestLength(Path profilesFolder, String enabledMods)
+            throws Exception {
+        FrameProfiler.takeFinishedMessage();
+        String startFailure = FrameProfiler.start(profilesFolder.toString(), enabledMods, Duration.ofSeconds(2));
+        check(startFailure == null, "the short recording starts: " + startFailure);
+        BusyWork.spinFor(BUSY_NANOS);
+        String message = waitForReport();
+        check(message != null && message.contains("profile saved to"),
+                "a recording that reaches its longest length writes its report without being stopped: " + message);
+        check(!FrameProfiler.isRecording(), "and the profiler stops recording");
+        check(FrameProfiler.stop() != null, "a later stop finds nothing to stop");
     }
 
     private static String waitForReport() throws InterruptedException {

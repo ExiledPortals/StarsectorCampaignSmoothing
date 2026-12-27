@@ -47,7 +47,7 @@ public final class HoverCheckPatch extends GamePatch {
             return null;
         }
         ScanSite scanSite = scanSites.get(0);
-        return ClassPatching.rewrite(classBytes, 0, (name, descriptor, method) ->
+        return ClassPatching.rewrite(classBytes, (name, descriptor, method) ->
                 scanSite.isIn(name, descriptor) ? new NearCursorFilter(method, scanSite) : method);
     }
 
@@ -178,11 +178,6 @@ public final class HoverCheckPatch extends GamePatch {
                 emitVariable(Opcodes.FLOAD, scanSite.viewMultSlot);
                 emitCall(NEAR_CURSOR_HOOK);
             }
-        }
-
-        @Override
-        public void visitMaxs(int maxStack, int maxLocals) {
-            super.visitMaxs(maxStack + 2, maxLocals);
         }
     }
 }

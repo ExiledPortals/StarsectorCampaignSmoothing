@@ -39,6 +39,11 @@ final class HeldTime {
         records.lastSeenStep[record] = step;
     }
 
+    float takeHeld(Object holder, int identity) {
+        int record = find(holder, identity);
+        return record == NOT_HELD ? 0f : release(record);
+    }
+
     float release(int record, long step) {
         records.lastSeenStep[record] = step;
         return release(record);

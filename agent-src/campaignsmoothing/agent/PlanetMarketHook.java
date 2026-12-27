@@ -15,19 +15,19 @@ public final class PlanetMarketHook {
 
     private static final long CALLS_BETWEEN_SWEEPS = 100_000;
 
-    private static final class HeldTime {
+    private static final class MarketTurn {
         final int bucket;
         int calls;
         float pendingAmount;
         long lastCallSerial;
 
-        HeldTime(int bucket) {
+        MarketTurn(int bucket) {
             this.bucket = bucket;
         }
     }
 
     private static final int TICKS_PER_CYCLE = Math.max(1, Integer.getInteger(TICKS_PER_CYCLE_PROPERTY, 1));
-    private static final Map<MarketAPI, HeldTime> HELD_TIME_BY_MARKET = new IdentityHashMap<>();
+    private static final Map<MarketAPI, MarketTurn> TURN_BY_MARKET = new IdentityHashMap<>();
     private static final Map<String, Float> RESTORED_TIME_BY_PLANET_ID = new HashMap<>();
     private static int nextBucket;
     private static long callSerial;
@@ -47,30 +47,30 @@ public final class PlanetMarketHook {
             lastSweepSerial = callSerial;
         }
         if (TICKS_PER_CYCLE <= 1 || !FeatureSwitches.planetMarkets || isInPlayerLocation(planetMarket)) {
-            HeldTime heldTime = HELD_TIME_BY_MARKET.remove(planetMarket);
-            float heldAmount = (heldTime == null ? 0f : heldTime.pendingAmount) + claimRestoredTime(planetMarket);
+            MarketTurn marketTurn = TURN_BY_MARKET.remove(planetMarket);
+            float heldAmount = (marketTurn == null ? 0f : marketTurn.pendingAmount) + claimRestoredTime(planetMarket);
             planetMarket.advance(heldAmount + amount);
             return;
         }
-        HeldTime heldTime = HELD_TIME_BY_MARKET.get(planetMarket);
-        if (heldTime == null) {
-            heldTime = new HeldTime(nextBucket);
-            heldTime.pendingAmount = claimRestoredTime(planetMarket);
+        MarketTurn marketTurn = TURN_BY_MARKET.get(planetMarket);
+        if (marketTurn == null) {
+            marketTurn = new MarketTurn(nextBucket);
+            marketTurn.pendingAmount = claimRestoredTime(planetMarket);
             nextBucket = (nextBucket + 1) % TICKS_PER_CYCLE;
-            HELD_TIME_BY_MARKET.put(planetMarket, heldTime);
+            TURN_BY_MARKET.put(planetMarket, marketTurn);
         }
-        heldTime.lastCallSerial = callSerial;
-        heldTime.pendingAmount += amount;
-        if (heldTime.calls++ % TICKS_PER_CYCLE == heldTime.bucket) {
-            float dueAmount = heldTime.pendingAmount;
-            heldTime.pendingAmount = 0f;
+        marketTurn.lastCallSerial = callSerial;
+        marketTurn.pendingAmount += amount;
+        if (marketTurn.calls++ % TICKS_PER_CYCLE == marketTurn.bucket) {
+            float dueAmount = marketTurn.pendingAmount;
+            marketTurn.pendingAmount = 0f;
             planetMarket.advance(dueAmount);
         }
     }
 
     public static Map<String, Float> heldTimeByPlanetId() {
         Map<String, Float> heldTimeByPlanetId = new HashMap<>(RESTORED_TIME_BY_PLANET_ID);
-        for (Map.Entry<MarketAPI, HeldTime> heldEntry : HELD_TIME_BY_MARKET.entrySet()) {
+        for (Map.Entry<MarketAPI, MarketTurn> heldEntry : TURN_BY_MARKET.entrySet()) {
             float pendingAmount = heldEntry.getValue().pendingAmount;
             MarketAPI planetMarket = heldEntry.getKey();
             SectorEntityToken planet = planetMarket.getPrimaryEntity();
@@ -88,8 +88,8 @@ public final class PlanetMarketHook {
         restoredAtCallSerial = callSerial;
     }
 
-    public static void forgetHeldTime() {
-        HELD_TIME_BY_MARKET.clear();
+    static void forgetHeldTime() {
+        TURN_BY_MARKET.clear();
         RESTORED_TIME_BY_PLANET_ID.clear();
     }
 
@@ -103,16 +103,16 @@ public final class PlanetMarketHook {
     }
 
     static int heldMarketCount() {
-        return HELD_TIME_BY_MARKET.size();
+        return TURN_BY_MARKET.size();
     }
 
     static float pendingAmountFor(MarketAPI planetMarket) {
-        HeldTime heldTime = HELD_TIME_BY_MARKET.get(planetMarket);
-        return heldTime == null ? 0f : heldTime.pendingAmount;
+        MarketTurn marketTurn = TURN_BY_MARKET.get(planetMarket);
+        return marketTurn == null ? 0f : marketTurn.pendingAmount;
     }
 
     private static void forgetMarketsNotSeenSince(long oldestKeptCallSerial) {
-        HELD_TIME_BY_MARKET.values().removeIf(heldTime -> heldTime.lastCallSerial < oldestKeptCallSerial);
+        TURN_BY_MARKET.values().removeIf(marketTurn -> marketTurn.lastCallSerial < oldestKeptCallSerial);
     }
 
     private static boolean isInPlayerLocation(MarketAPI planetMarket) {

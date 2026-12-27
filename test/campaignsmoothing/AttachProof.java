@@ -18,21 +18,21 @@ public final class AttachProof {
     private static final String HOOK_CLASS = "campaignsmoothing.agent.PlanetMarketHook";
     private static final String MARKET_LIST_HOOK_CLASS = "campaignsmoothing.agent.MarketListHook";
     private static final String FAST_FORWARD_HOOK_CLASS = "campaignsmoothing.agent.FastForwardHook";
-    private static final String DISTANT_ENTITY_HOOK_CLASS = "campaignsmoothing.agent.DistantEntityHook";
+    private static final String DISTANT_FLEET_HOOK_CLASS = "campaignsmoothing.agent.DistantFleetHook";
     private static final String COMM_RELAY_HOOK_CLASS = "campaignsmoothing.agent.CommRelayHook";
     private static final String HOVER_CHECK_HOOK_CLASS = "campaignsmoothing.agent.HoverCheckHook";
     private static final String OBFUSCATED_NAME_LINKS_CLASS = "campaignsmoothing.agent.ObfuscatedNameLinks";
     private static final String FLEET_API = "Lcom/fs/starfarer/api/campaign/CampaignFleetAPI;";
     private static final String[][] FLEET_HOOKS = {
-            {DISTANT_ENTITY_HOOK_CLASS, "beginFleetUpkeep", "(" + FLEET_API + "F)V"},
-            {DISTANT_ENTITY_HOOK_CLASS, "endFleetUpkeep", "(" + FLEET_API + ")V"},
-            {DISTANT_ENTITY_HOOK_CLASS, "advanceFleetPerson", "(Lcom/fs/starfarer/rpg/Person;F" + FLEET_API + ")V"},
-            {DISTANT_ENTITY_HOOK_CLASS, "advanceFleetStats",
+            {DISTANT_FLEET_HOOK_CLASS, "beginFleetUpkeep", "(" + FLEET_API + "F)V"},
+            {DISTANT_FLEET_HOOK_CLASS, "endFleetUpkeep", "(" + FLEET_API + ")V"},
+            {DISTANT_FLEET_HOOK_CLASS, "advanceFleetPerson", "(Lcom/fs/starfarer/rpg/Person;F" + FLEET_API + ")V"},
+            {DISTANT_FLEET_HOOK_CLASS, "advanceFleetStats",
                     "(Lcom/fs/starfarer/campaign/fleet/MutableFleetStats;F" + FLEET_API + ")V"},
-            {DISTANT_ENTITY_HOOK_CLASS, "advanceMemberBuffs", "(Lcom/fs/starfarer/campaign/BuffManager;F" + FLEET_API + ")V"},
-            {DISTANT_ENTITY_HOOK_CLASS, "advanceHullModInCampaign", "(Lcom/fs/starfarer/api/combat/HullModEffect;"
+            {DISTANT_FLEET_HOOK_CLASS, "advanceMemberBuffs", "(Lcom/fs/starfarer/campaign/BuffManager;F" + FLEET_API + ")V"},
+            {DISTANT_FLEET_HOOK_CLASS, "advanceHullModInCampaign", "(Lcom/fs/starfarer/api/combat/HullModEffect;"
                     + "Lcom/fs/starfarer/api/fleet/FleetMemberAPI;F" + FLEET_API + ")V"},
-            {DISTANT_ENTITY_HOOK_CLASS, "updateFleetCounts", "(Lcom/fs/starfarer/campaign/fleet/CampaignFleet;)V"}
+            {DISTANT_FLEET_HOOK_CLASS, "updateFleetCounts", "(Lcom/fs/starfarer/campaign/fleet/CampaignFleet;)V"}
     };
     private static final String CAMPAIGN_ENGINE_CLASS = "com.fs.starfarer.campaign.CampaignEngine";
     private static final String LOCATION_API_CLASS = "com.fs.starfarer.api.campaign.LocationAPI";
@@ -71,7 +71,7 @@ public final class AttachProof {
                 && !status.contains("rejected");
         boolean hookVisibleToGame = isVisible(HOOK_CLASS, gameLoader)
                 && isVisible(MARKET_LIST_HOOK_CLASS, gameLoader) && isVisible(FAST_FORWARD_HOOK_CLASS, gameLoader)
-                && isVisible(DISTANT_ENTITY_HOOK_CLASS, gameLoader) && isVisible(COMM_RELAY_HOOK_CLASS, gameLoader)
+                && isVisible(DISTANT_FLEET_HOOK_CLASS, gameLoader) && isVisible(COMM_RELAY_HOOK_CLASS, gameLoader)
                 && isVisible(HOVER_CHECK_HOOK_CLASS, gameLoader) && isVisible(OBFUSCATED_NAME_LINKS_CLASS, gameLoader);
         System.out.println("hook visible to the game's class loader: " + hookVisibleToGame);
         boolean commRelayHooksCallable = commRelayHooksCallable(gameLoader);

@@ -12,7 +12,6 @@ final class ProfilerHotkeyScript implements EveryFrameScript {
     static final int NO_HOTKEY = -1;
 
     private static final Logger LOG = Logger.getLogger(ProfilerHotkeyScript.class);
-    private static final double LONGEST_RECORDING_SECONDS = 300.0;
 
     private final ProfilerAccess profiler;
     private final int hotkey;
@@ -21,7 +20,10 @@ final class ProfilerHotkeyScript implements EveryFrameScript {
 
     ProfilerHotkeyScript(ProfilerAccess profiler, int hotkey, String outputFolder) {
         this.profiler = profiler;
-        this.hotkey = hotkey;
+        this.hotkey = isKeyboardKey(hotkey) ? hotkey : NO_HOTKEY;
+        if (hotkey >= Keyboard.KEYBOARD_SIZE) {
+            LOG.warn("Campaign Smoothing profiler hotkey is off: " + hotkey + " isn't a keyboard key code");
+        }
         this.outputFolder = outputFolder;
     }
 
@@ -42,9 +44,6 @@ final class ProfilerHotkeyScript implements EveryFrameScript {
             toggleRecording();
         }
         hotkeyWasDown = hotkeyDown;
-        if (profiler.isRecording() && profiler.recordedSeconds() >= LONGEST_RECORDING_SECONDS) {
-            stopRecording();
-        }
         String finishedMessage = profiler.takeFinishedMessage();
         if (finishedMessage != null) {
             show(finishedMessage);
@@ -52,7 +51,7 @@ final class ProfilerHotkeyScript implements EveryFrameScript {
     }
 
     private boolean isHotkeyDown() {
-        if (hotkey <= 0) {
+        if (hotkey == NO_HOTKEY) {
             return false;
         }
         boolean control = Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL);
@@ -65,15 +64,19 @@ final class ProfilerHotkeyScript implements EveryFrameScript {
             stopRecording();
             return;
         }
-        String failure = profiler.start(outputFolder);
+        String failure = profiler.start(outputFolder, enabledMods());
         show(failure == null ? "Campaign Smoothing is recording a frame profile. Press the same keys again to stop"
                 + " (it stops by itself after 5 minutes)" : "Campaign Smoothing: " + failure);
     }
 
     private void stopRecording() {
-        String failure = profiler.stop(enabledMods());
+        String failure = profiler.stop();
         show(failure == null ? "Campaign Smoothing stopped the frame profile and is writing its report"
                 : "Campaign Smoothing: " + failure);
+    }
+
+    private static boolean isKeyboardKey(int keyCode) {
+        return keyCode > 0 && keyCode < Keyboard.KEYBOARD_SIZE;
     }
 
     private static String enabledMods() {

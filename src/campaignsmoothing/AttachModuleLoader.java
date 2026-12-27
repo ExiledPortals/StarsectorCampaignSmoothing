@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.apache.log4j.Logger;
@@ -18,6 +19,7 @@ final class AttachModuleLoader {
     private static final Logger LOG = Logger.getLogger(AttachModuleLoader.class);
     private static final String ATTACH_HELPER_CLASS = "campaignsmoothing.agent.AttachHelper";
     private static final long ATTACH_HELPER_TIMEOUT_SECONDS = 30;
+    private static final long OUTPUT_READER_WAIT_MILLIS = 1000;
 
     private AttachModuleLoader() {
     }
@@ -55,6 +57,11 @@ final class AttachModuleLoader {
         } catch (IOException | RuntimeException startFailure) {
             return "attach helper failed to start: " + startFailure;
         }
+        List<String> helperLines = Collections.synchronizedList(new ArrayList<>());
+        Thread outputReader = new Thread(() -> readOutput(helper, helperLines),
+                "Campaign Smoothing attach helper output");
+        outputReader.setDaemon(true);
+        outputReader.start();
         try {
             if (!helper.waitFor(ATTACH_HELPER_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 helper.destroyForcibly();
@@ -65,27 +72,36 @@ final class AttachModuleLoader {
             helper.destroyForcibly();
             return "interrupted while waiting for the attach helper";
         }
-        for (String helperLine : readOutput(helper)) {
-            LOG.info("Campaign Smoothing attach helper: " + helperLine);
-        }
+        logOutput(outputReader, helperLines);
         if (helper.exitValue() != 0) {
             return "attach helper failed with exit code " + helper.exitValue();
         }
         return null;
     }
 
-    private static List<String> readOutput(Process finishedProcess) {
-        List<String> lines = new ArrayList<>();
+    private static void readOutput(Process helper, List<String> helperLines) {
         try (BufferedReader output = new BufferedReader(
-                new InputStreamReader(finishedProcess.getInputStream(), StandardCharsets.UTF_8))) {
+                new InputStreamReader(helper.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = output.readLine()) != null) {
-                lines.add(line);
+                helperLines.add(line);
             }
         } catch (IOException e) {
-            lines.add("couldn't read helper output: " + e.getMessage());
+            helperLines.add("couldn't read helper output: " + e.getMessage());
         }
-        return lines;
+    }
+
+    private static void logOutput(Thread outputReader, List<String> helperLines) {
+        try {
+            outputReader.join(OUTPUT_READER_WAIT_MILLIS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+        synchronized (helperLines) {
+            for (String helperLine : helperLines) {
+                LOG.info("Campaign Smoothing attach helper: " + helperLine);
+            }
+        }
     }
 
     private static void detachQuietly(VirtualMachine gameProcess) {
