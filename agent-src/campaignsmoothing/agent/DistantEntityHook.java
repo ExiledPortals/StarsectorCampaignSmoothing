@@ -1,5 +1,6 @@
 package campaignsmoothing.agent;
 
+import com.fs.starfarer.api.EveryFrameScript;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.AsteroidAPI;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
@@ -10,6 +11,7 @@ import com.fs.starfarer.api.campaign.OrbitAPI;
 import com.fs.starfarer.api.campaign.SectorAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.combat.ViewportAPI;
+import java.util.List;
 import org.lwjgl.util.vector.Vector2f;
 
 public final class DistantEntityHook {
@@ -139,7 +141,7 @@ public final class DistantEntityHook {
         int identity = recorded >= 0 ? DISTANCE_CHECKS.identityAt(recorded) : System.identityHashCode(entity);
         boolean far = recorded >= 0 ? DISTANCE_CHECKS.farAt(recorded) : isFar(entity);
         int position = ENTITY_TIME_IN_LOOP_ORDER.visit(entity, identity);
-        if (far && !WINDOW.isDue(identity)) {
+        if (far && !WINDOW.isDue(identity) && !runsScripts(entity)) {
             ENTITY_TIME_IN_LOOP_ORDER.hold(position, amount);
             steppedEntity = null;
             entityAmount = SKIPPED;
@@ -258,6 +260,11 @@ public final class DistantEntityHook {
         RECENT_TYPES_STAGGERED[nextRecentType] = staggeredType;
         nextRecentType = (nextRecentType + 1) % RECENT_TYPES_REMEMBERED;
         return staggeredType;
+    }
+
+    private static boolean runsScripts(SectorEntityToken entity) {
+        List<EveryFrameScript> scripts = entity.getScripts();
+        return scripts != null && !scripts.isEmpty();
     }
 
     static boolean isFar(SectorEntityToken entity) {

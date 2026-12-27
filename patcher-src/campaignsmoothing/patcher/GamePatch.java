@@ -66,7 +66,7 @@ abstract class GamePatch implements ClassFileTransformer {
             }
             System.setProperty(statusProperty, outcome.status);
             return outcome.patchedBytes;
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | LinkageError failure) {
             System.setProperty(statusProperty, "skipped after an error: " + failure);
             return null;
         }

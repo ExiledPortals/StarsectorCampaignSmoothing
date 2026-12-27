@@ -65,11 +65,13 @@ final class AttachModuleLoader {
         try {
             if (!helper.waitFor(ATTACH_HELPER_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 helper.destroyForcibly();
+                logOutput(outputReader, helperLines);
                 return "attach helper timed out after " + ATTACH_HELPER_TIMEOUT_SECONDS + " s";
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             helper.destroyForcibly();
+            logOutput(outputReader, helperLines);
             return "interrupted while waiting for the attach helper";
         }
         logOutput(outputReader, helperLines);

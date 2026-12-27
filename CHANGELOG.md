@@ -10,6 +10,8 @@ Save compatible.
 - Fast-forward no longer runs updates longer than the game itself ever does. After a slow frame it catches up over the next few frames instead.
 - The frame profiler now stops after 5 minutes wherever you are, not only on the campaign map, and writes its report then.
 - A profiler key code of 256 or higher in the settings now switches the profiler hotkey off instead of crashing the game.
+- Jump points, gravity wells and asteroids far away in hyperspace that run a script, such as hyperspace-linked jump points from What We Left Behind, now update every frame, so the script runs as often as in vanilla.
+- If the runtime patcher can't attach, for example because antivirus software blocks it, it now loads from inside the game instead of leaving every patch off.
 
 Version 0.4.3 (2026-12-22)
 

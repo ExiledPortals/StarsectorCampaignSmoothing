@@ -31,6 +31,8 @@ public final class FrameProfiler {
     private static final String DIAGNOSTIC_COMMAND_BEAN = "com.sun.management:type=DiagnosticCommand";
     private static final String CONFIGURE_OPERATION = "jfrConfigure";
     private static final String FILE_PREFIX = "campaign-profile-";
+    private static final String RECORDING_EXTENSION = ".jfr";
+    private static final String REPORT_EXTENSION = ".txt";
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
     private static final int MODS_IN_MESSAGE = 3;
     private static final double NANOS_PER_SECOND = 1_000_000_000.0;
@@ -62,18 +64,19 @@ public final class FrameProfiler {
         if (recording != null) {
             return "a profile is already recording";
         }
+        Recording newRecording = null;
         try {
             Path folder = Path.of(outputFolder);
             Files.createDirectories(folder);
             configureStackDepthOnce();
             addStopListenerOnce();
-            Recording newRecording = new Recording(Configuration.getConfiguration(RECORDING_SETTINGS));
+            newRecording = new Recording(Configuration.getConfiguration(RECORDING_SETTINGS));
             newRecording.setName("Campaign Smoothing frame profile");
             newRecording.enable(ProfileReport.EXECUTION_SAMPLE).withPeriod(Duration.ofMillis(SAMPLE_PERIOD_MILLIS));
             newRecording.enable(ProfileReport.NATIVE_METHOD_SAMPLE).withPeriod(Duration.ofMillis(SAMPLE_PERIOD_MILLIS));
             newRecording.setToDisk(true);
             newRecording.setDuration(longestRecording);
-            Path file = folder.resolve(FILE_PREFIX + LocalDateTime.now().format(FILE_TIME) + ".jfr");
+            Path file = unusedRecordingFile(folder, FILE_PREFIX + LocalDateTime.now().format(FILE_TIME));
             newRecording.setDestination(file);
             recordingJob = new RecordingJob(file, Thread.currentThread().getId(), System.nanoTime(), longestRecording,
                     enabledMods);
@@ -83,8 +86,19 @@ public final class FrameProfiler {
         } catch (IOException | ParseException | RuntimeException startFailure) {
             recording = null;
             recordingJob = null;
+            if (newRecording != null) {
+                newRecording.close();
+            }
             return "the profile couldn't start: " + startFailure;
         }
+    }
+
+    static Path unusedRecordingFile(Path folder, String baseName) {
+        Path file = folder.resolve(baseName + RECORDING_EXTENSION);
+        for (int copy = 2; Files.exists(file) || Files.exists(reportPathFor(file)); copy++) {
+            file = folder.resolve(baseName + "-" + copy + RECORDING_EXTENSION);
+        }
+        return file;
     }
 
     public static String stop() {
@@ -181,8 +195,13 @@ public final class FrameProfiler {
         stopListenerAdded = true;
     }
 
+    private static Path reportPathFor(Path recordingPath) {
+        return recordingPath.resolveSibling(
+                recordingPath.getFileName().toString().replace(RECORDING_EXTENSION, REPORT_EXTENSION));
+    }
+
     static String writeReport(Path recordingPath, long threadId, double recordedSeconds, String enabledMods) {
-        Path reportPath = recordingPath.resolveSibling(recordingPath.getFileName().toString().replace(".jfr", ".txt"));
+        Path reportPath = reportPathFor(recordingPath);
         String message;
         try {
             StackAttribution attribution = new StackAttribution(ModClassIndex.fromEnabledMods(enabledMods));

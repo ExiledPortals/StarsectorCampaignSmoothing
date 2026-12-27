@@ -44,6 +44,11 @@ public final class RuntimePatcher {
         String loadFailure;
         if (AttachSupport.isAvailable()) {
             loadFailure = AttachModuleLoader.load(agentJar, agentFolder);
+            if (loadFailure != null && System.getProperty(AGENT_LOADED_PROPERTY) == null) {
+                LOG.warn("Campaign Smoothing couldn't attach the runtime patcher (" + loadFailure
+                        + "), so it loads in-process instead");
+                loadFailure = InProcessAgentLoader.load(agentJar, agentFolder);
+            }
         } else {
             LOG.info("Campaign Smoothing: this game's Java runtime has no attach support, so the runtime patcher "
                     + "loads in-process instead");

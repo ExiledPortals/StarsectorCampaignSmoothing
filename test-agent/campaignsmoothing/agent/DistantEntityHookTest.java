@@ -2,6 +2,7 @@ package campaignsmoothing.agent;
 
 import static campaignsmoothing.agent.Checks.check;
 
+import com.fs.starfarer.api.EveryFrameScript;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.AsteroidAPI;
 import com.fs.starfarer.api.campaign.BattleAPI;
@@ -52,6 +53,7 @@ public final class DistantEntityHookTest {
         int orbitCalls;
         float orbitAmount;
         int locationReads;
+        final List<EveryFrameScript> scripts = new ArrayList<>();
 
         Entity(Class<? extends SectorEntityToken> type, float x, float radius) {
             entityLocation = new Vector2f(x, 0f);
@@ -68,6 +70,8 @@ public final class DistantEntityHookTest {
                         return radius;
                     case "getVelocity":
                         return velocity;
+                    case "getScripts":
+                        return scripts;
                     default:
                         return null;
                 }
@@ -196,6 +200,7 @@ public final class DistantEntityHookTest {
         });
 
         distantJumpPointsAdvanceOncePerUpdateWithAllTheirTime();
+        distantObjectsRunningScriptsAdvanceEveryStep();
         distantJumpPointsSpreadOverTheSteps();
         distantGravityWellsAreStaggered();
         distantAsteroidsAreStaggered();
@@ -267,6 +272,17 @@ public final class DistantEntityHookTest {
         check(jumpPoint.advanceCalls == 100 && elapsed - jumpPoint.advancedAmount < STEP * STEPS_PER_UPDATE,
                 "distant jump point holds back at most one update of time, got " + jumpPoint.advancedAmount
                         + " of " + elapsed);
+    }
+
+    private static void distantObjectsRunningScriptsAdvanceEveryStep() {
+        reset();
+        Entity jumpPoint = farJumpPoint();
+        jumpPoint.scripts.add(stub(EveryFrameScript.class, "script", (methodName, args) -> null));
+        stepHyperspace(List.of(jumpPoint), List.of(), STEPS_PER_UPDATE * 3);
+        check(jumpPoint.advanceCalls == STEPS_PER_UPDATE * 3,
+                "a distant jump point running a mod's script advances every step, got " + jumpPoint.advanceCalls);
+        check(Math.abs(jumpPoint.advancedAmount - STEP * STEPS_PER_UPDATE * 3) < TOLERANCE,
+                "and gets each step's time once, got " + jumpPoint.advancedAmount);
     }
 
     private static void distantJumpPointsSpreadOverTheSteps() {

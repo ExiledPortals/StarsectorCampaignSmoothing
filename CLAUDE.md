@@ -7,6 +7,7 @@ Starsector mod (Java 17, no Maven) that cuts campaign frame time without changin
 - `.\build.ps1` builds and runs all tests (plain `main` classes) and attach proofs; run `E:\Dev\Tools\maven-busy.ps1 -Wait` first. `package.ps1` only when asked; it stops unless `CampaignSmoothing.version` has the same version as `mod_info.json`, so bump both.
 - To try a build, copy `jars\*.jar` and `agent\*.jar` into the RC10 install's `mods\Campaign Smoothing`.
 - Keep `README.md`, `docs/forum_post.bbcode` and `CHANGELOG.md` in step when behaviour or settings change.
+- Every review reads `docs/review_register.md` first and leaves its entries out, and every brief for a review agent says so. When the user rules a finding intended or won't fix, add it to the register in the same change.
 
 ## Conventions
 - No code comments, except TODOs and one-line `@SuppressWarnings` justifications.

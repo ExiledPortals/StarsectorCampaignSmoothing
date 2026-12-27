@@ -32,6 +32,7 @@ public final class FrameProfilerTest {
             dispatchingModsPassTheWorkOn();
             aRecordingOfBusyModCodeBlamesThatMod(workFolder.resolve("profiles"), enabledMods);
             aRecordingStopsAndReportsByItselfAtItsLongestLength(workFolder.resolve("short profiles"), enabledMods);
+            recordingsStartedInTheSameSecondGetTheirOwnFiles(Files.createDirectories(workFolder.resolve("names")));
         } finally {
             deleteQuietly(workFolder);
         }
@@ -159,6 +160,20 @@ public final class FrameProfilerTest {
                 "a recording that reaches its longest length writes its report without being stopped: " + message);
         check(!FrameProfiler.isRecording(), "and the profiler stops recording");
         check(FrameProfiler.stop() != null, "a later stop finds nothing to stop");
+    }
+
+    private static void recordingsStartedInTheSameSecondGetTheirOwnFiles(Path profilesFolder) throws IOException {
+        String baseName = "campaign-profile-2026-12-27_10-00-00";
+        Path first = FrameProfiler.unusedRecordingFile(profilesFolder, baseName);
+        check(first.getFileName().toString().equals(baseName + ".jfr"), "the first recording gets the plain name");
+        Files.writeString(first, "");
+        Path second = FrameProfiler.unusedRecordingFile(profilesFolder, baseName);
+        check(second.getFileName().toString().equals(baseName + "-2.jfr"),
+                "a second recording in the same second gets its own name: " + second.getFileName());
+        Files.writeString(profilesFolder.resolve(baseName + "-2.txt"), "");
+        Path third = FrameProfiler.unusedRecordingFile(profilesFolder, baseName);
+        check(third.getFileName().toString().equals(baseName + "-3.jfr"),
+                "a name whose report already exists isn't reused either: " + third.getFileName());
     }
 
     private static String waitForReport() throws InterruptedException {
