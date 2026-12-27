@@ -1,5 +1,14 @@
 # Campaign Smoothing Changelog
 
+Unreleased
+
+Save compatible.
+
+- Markets outside your star system no longer lose a little time when you pause or an encounter opens. Their held time now waits through pauses and is kept in the save instead.
+- People at markets outside your star system no longer have their timers run slightly fast.
+- With "Stagger market updates" switched off, mods get the game's own market lists again, as in vanilla.
+- Fast-forward no longer runs updates longer than the game itself ever does. After a slow frame it catches up over the next few frames instead.
+
 Version 0.4.3 (2026-12-22)
 
 Save compatible.
