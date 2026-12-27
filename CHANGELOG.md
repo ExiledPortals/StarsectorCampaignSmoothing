@@ -8,6 +8,8 @@ Save compatible.
 - People at markets outside your star system no longer have their timers run slightly fast.
 - With "Stagger market updates" switched off, mods get the game's own market lists again, as in vanilla.
 - Fast-forward no longer runs updates longer than the game itself ever does. After a slow frame it catches up over the next few frames instead.
+- The frame profiler now stops after 5 minutes wherever you are, not only on the campaign map, and writes its report then.
+- A profiler key code of 256 or higher in the settings now switches the profiler hotkey off instead of crashing the game.
 
 Version 0.4.3 (2026-12-22)
 
