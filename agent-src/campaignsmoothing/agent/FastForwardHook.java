@@ -39,6 +39,10 @@ public final class FastForwardHook {
         PLANNER.stepFinished(System.nanoTime());
     }
 
+    static void forgetOwedTime() {
+        PLANNER.forgetOwedTime();
+    }
+
     private static boolean isPaused() {
         SectorAPI sector = Global.getSector();
         return sector == null || sector.isPaused();

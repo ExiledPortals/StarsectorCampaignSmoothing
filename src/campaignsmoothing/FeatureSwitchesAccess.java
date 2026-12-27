@@ -11,9 +11,11 @@ final class FeatureSwitchesAccess {
     private static final String SWITCHES_CLASS = "campaignsmoothing.agent.FeatureSwitches";
 
     private final MethodHandle applyForLoadedSave;
+    private final MethodHandle copyMarketLists;
 
-    private FeatureSwitchesAccess(MethodHandle applyForLoadedSave) {
+    private FeatureSwitchesAccess(MethodHandle applyForLoadedSave, MethodHandle copyMarketLists) {
         this.applyForLoadedSave = applyForLoadedSave;
+        this.copyMarketLists = copyMarketLists;
     }
 
     static FeatureSwitchesAccess find() {
@@ -22,9 +24,12 @@ final class FeatureSwitchesAccess {
         }
         try {
             Class<?> switchesClass = Class.forName(SWITCHES_CLASS, true, ClassLoader.getSystemClassLoader());
-            return new FeatureSwitchesAccess(MethodHandles.publicLookup().findStatic(switchesClass,
-                    "applyForLoadedSave", MethodType.methodType(void.class, boolean.class, boolean.class,
-                            boolean.class, boolean.class, boolean.class, boolean.class)));
+            MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            return new FeatureSwitchesAccess(
+                    lookup.findStatic(switchesClass, "applyForLoadedSave", MethodType.methodType(void.class,
+                            boolean.class, boolean.class, boolean.class, boolean.class, boolean.class, boolean.class)),
+                    lookup.findStatic(switchesClass, "copyMarketListsWhileMarketsAreStaggered",
+                            MethodType.methodType(void.class, boolean.class)));
         } catch (ReflectiveOperationException | LinkageError e) {
             LOG.warn("Campaign Smoothing can't reach its feature switches, so every installed patch stays on", e);
             return null;
@@ -37,6 +42,14 @@ final class FeatureSwitchesAccess {
                     toggles.distantFleets(), toggles.commRelay(), toggles.hoverCheck());
         } catch (Throwable e) {
             LOG.warn("Campaign Smoothing couldn't apply its feature switches", e);
+        }
+    }
+
+    void copyMarketListsWhileMarketsAreStaggered(boolean marketsStaggered) {
+        try {
+            copyMarketLists.invokeExact(marketsStaggered);
+        } catch (Throwable e) {
+            LOG.warn("Campaign Smoothing couldn't switch its market list copies", e);
         }
     }
 }

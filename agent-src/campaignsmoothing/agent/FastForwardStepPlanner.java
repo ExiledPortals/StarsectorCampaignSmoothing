@@ -18,6 +18,7 @@ final class FastForwardStepPlanner {
     private int plannedSteps;
     private boolean planCoversWantedTime;
     private float unpreferredSeconds;
+    private float owedGameSeconds;
     private float stepScale = 1f;
 
     FastForwardStepPlanner(float maxStepSeconds, float maxSpeedLoss) {
@@ -28,8 +29,12 @@ final class FastForwardStepPlanner {
     int stepsFor(int vanillaSteps, float frameAmount, long nowNanos, boolean paused) {
         float lastFrameSeconds = costs.frameStarting(nowNanos, !paused);
         int steps = chooseSteps(vanillaSteps, frameAmount, lastFrameSeconds);
-        stepScale = scaleFor(vanillaSteps, steps, frameAmount);
+        stepScale = scaleFor(vanillaSteps, steps, frameAmount, paused);
         return steps;
+    }
+
+    void forgetOwedTime() {
+        owedGameSeconds = 0f;
     }
 
     float stepStarting(float stepAmount, long nowNanos) {
@@ -44,6 +49,7 @@ final class FastForwardStepPlanner {
     private int chooseSteps(int vanillaSteps, float frameAmount, float lastFrameSeconds) {
         if (maxStepSeconds <= 0f || vanillaSteps <= 1 || !costs.isKnown()) {
             planVanillaSteps = NO_PLAN;
+            planCoversWantedTime = true;
             return vanillaSteps;
         }
         if (frameAmount <= 0f) {
@@ -107,18 +113,28 @@ final class FastForwardStepPlanner {
     }
 
     private float steadyLongestStep() {
-        return maxStepSeconds * (1f + STEADY_STRETCH);
+        return Math.min(maxStepSeconds * (1f + STEADY_STRETCH), FastForwardHook.VANILLA_MAX_FRAME_SECONDS);
     }
 
-    private float scaleFor(int vanillaSteps, int steps, float frameAmount) {
-        if (steps <= 0 || steps == vanillaSteps) {
+    private float frameLongestStep() {
+        return Math.min(maxStepSeconds * (1f + FRAME_STRETCH), FastForwardHook.VANILLA_MAX_FRAME_SECONDS);
+    }
+
+    private float scaleFor(int vanillaSteps, int steps, float frameAmount, boolean paused) {
+        if (steps <= 0 || frameAmount <= 0f) {
+            return steps <= 0 || steps == vanillaSteps ? 1f : (float) vanillaSteps / steps;
+        }
+        float owedThisFrame = paused ? 0f : owedGameSeconds;
+        if (steps == vanillaSteps && owedThisFrame <= 0f) {
             return 1f;
         }
-        float evenScale = (float) vanillaSteps / steps;
-        if (frameAmount <= 0f) {
-            return evenScale;
+        float wantedSeconds = vanillaSteps * frameAmount + owedThisFrame;
+        float longestStep = Math.max(frameAmount, planCoversWantedTime ? frameLongestStep() : steadyLongestStep());
+        float deliveredSeconds = Math.min(wantedSeconds, steps * longestStep);
+        if (!paused) {
+            float mostOwedSeconds = Math.max(vanillaSteps * FastForwardHook.VANILLA_MAX_FRAME_SECONDS, owedThisFrame);
+            owedGameSeconds = Math.min(wantedSeconds - deliveredSeconds, mostOwedSeconds);
         }
-        float longestStep = planCoversWantedTime ? maxStepSeconds * (1f + FRAME_STRETCH) : steadyLongestStep();
-        return Math.max(1f, Math.min(evenScale, longestStep / frameAmount));
+        return deliveredSeconds / (steps * frameAmount);
     }
 }

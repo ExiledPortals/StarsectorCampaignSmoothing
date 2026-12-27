@@ -5,9 +5,8 @@ import com.fs.starfarer.api.campaign.LocationAPI;
 import com.fs.starfarer.api.campaign.SectorAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
-import java.util.List;
 import java.util.Map;
 
 public final class PlanetMarketHook {
@@ -29,9 +28,11 @@ public final class PlanetMarketHook {
 
     private static final int TICKS_PER_CYCLE = Math.max(1, Integer.getInteger(TICKS_PER_CYCLE_PROPERTY, 1));
     private static final Map<MarketAPI, HeldTime> HELD_TIME_BY_MARKET = new IdentityHashMap<>();
+    private static final Map<String, Float> RESTORED_TIME_BY_PLANET_ID = new HashMap<>();
     private static int nextBucket;
     private static long callSerial;
     private static long lastSweepSerial;
+    private static long restoredAtCallSerial;
 
     private PlanetMarketHook() {
     }
@@ -40,16 +41,21 @@ public final class PlanetMarketHook {
         callSerial++;
         if (callSerial - lastSweepSerial >= CALLS_BETWEEN_SWEEPS) {
             forgetMarketsNotSeenSince(callSerial - 2 * CALLS_BETWEEN_SWEEPS);
+            if (callSerial - restoredAtCallSerial >= CALLS_BETWEEN_SWEEPS) {
+                RESTORED_TIME_BY_PLANET_ID.clear();
+            }
             lastSweepSerial = callSerial;
         }
         if (TICKS_PER_CYCLE <= 1 || !FeatureSwitches.planetMarkets || isInPlayerLocation(planetMarket)) {
             HeldTime heldTime = HELD_TIME_BY_MARKET.remove(planetMarket);
-            planetMarket.advance(heldTime == null ? amount : heldTime.pendingAmount + amount);
+            float heldAmount = (heldTime == null ? 0f : heldTime.pendingAmount) + claimRestoredTime(planetMarket);
+            planetMarket.advance(heldAmount + amount);
             return;
         }
         HeldTime heldTime = HELD_TIME_BY_MARKET.get(planetMarket);
         if (heldTime == null) {
             heldTime = new HeldTime(nextBucket);
+            heldTime.pendingAmount = claimRestoredTime(planetMarket);
             nextBucket = (nextBucket + 1) % TICKS_PER_CYCLE;
             HELD_TIME_BY_MARKET.put(planetMarket, heldTime);
         }
@@ -62,19 +68,38 @@ public final class PlanetMarketHook {
         }
     }
 
-    public static void advanceHeldTime() {
-        List<Map.Entry<MarketAPI, HeldTime>> heldEntries = new ArrayList<>(HELD_TIME_BY_MARKET.entrySet());
-        HELD_TIME_BY_MARKET.clear();
-        for (Map.Entry<MarketAPI, HeldTime> heldEntry : heldEntries) {
+    public static Map<String, Float> heldTimeByPlanetId() {
+        Map<String, Float> heldTimeByPlanetId = new HashMap<>(RESTORED_TIME_BY_PLANET_ID);
+        for (Map.Entry<MarketAPI, HeldTime> heldEntry : HELD_TIME_BY_MARKET.entrySet()) {
             float pendingAmount = heldEntry.getValue().pendingAmount;
-            if (pendingAmount > 0f) {
-                heldEntry.getKey().advance(pendingAmount);
+            MarketAPI planetMarket = heldEntry.getKey();
+            SectorEntityToken planet = planetMarket.getPrimaryEntity();
+            if (pendingAmount > 0f && planetMarket.isPlanetConditionMarketOnly() && planet != null
+                    && planet.getContainingLocation() != null) {
+                heldTimeByPlanetId.merge(planet.getId(), pendingAmount, Float::sum);
             }
         }
+        return heldTimeByPlanetId;
+    }
+
+    public static void restoreHeldTime(Map<String, Float> heldTimeByPlanetId) {
+        forgetHeldTime();
+        RESTORED_TIME_BY_PLANET_ID.putAll(heldTimeByPlanetId);
+        restoredAtCallSerial = callSerial;
     }
 
     public static void forgetHeldTime() {
         HELD_TIME_BY_MARKET.clear();
+        RESTORED_TIME_BY_PLANET_ID.clear();
+    }
+
+    private static float claimRestoredTime(MarketAPI planetMarket) {
+        if (RESTORED_TIME_BY_PLANET_ID.isEmpty()) {
+            return 0f;
+        }
+        SectorEntityToken planet = planetMarket.getPrimaryEntity();
+        Float restoredAmount = planet == null ? null : RESTORED_TIME_BY_PLANET_ID.remove(planet.getId());
+        return restoredAmount == null ? 0f : restoredAmount;
     }
 
     static int heldMarketCount() {

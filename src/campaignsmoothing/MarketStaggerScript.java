@@ -8,16 +8,42 @@ import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.econ.EconomyAPI;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.campaign.econ.MarketConditionAPI;
+import com.fs.starfarer.campaign.econ.Market;
+import com.fs.starfarer.rpg.Person;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 
 final class MarketStaggerScript implements EveryFrameScript {
+
+    private static final class MarketAdvancer implements StaggeredScheduler.Advancer<MarketAPI> {
+        @Override
+        public void advance(MarketAPI market, float amount) {
+            market.advance(amount);
+        }
+
+        @Override
+        public void skip(MarketAPI market) {
+            if (!(market instanceof Market gameMarket)) {
+                return;
+            }
+            Set<Person> marketPeople = gameMarket.getPeople();
+            if (marketPeople == null) {
+                return;
+            }
+            for (Person person : marketPeople) {
+                person.setAdvanced(true);
+            }
+        }
+    }
 
     private final VanillaMarketAdvance vanillaMarketAdvance;
     private final StaggeredScheduler<MarketAPI> scheduler;
 
     MarketStaggerScript(VanillaMarketAdvance vanillaMarketAdvance, int ticksPerCycle) {
         this.vanillaMarketAdvance = vanillaMarketAdvance;
-        this.scheduler = new StaggeredScheduler<>(ticksPerCycle, MarketAPI::advance);
+        this.scheduler = new StaggeredScheduler<>(ticksPerCycle, new MarketAdvancer());
     }
 
     @Override
@@ -39,14 +65,29 @@ final class MarketStaggerScript implements EveryFrameScript {
         }
         vanillaMarketAdvance.setSkipped(economy, true);
         if (sector.isPaused()) {
-            if (scheduler.isHoldingTime()) {
-                scheduler.handOverHeldTime(economy.getMarketsCopy());
-            }
             advanceConditionsThatRunWhilePaused(economy, amount);
         } else {
             LocationAPI playerLocation = sector.getCurrentLocation();
             scheduler.advance(economy.getMarketsCopy(), amount,
                     market -> playerLocation != null && locationOf(market) == playerLocation);
+        }
+    }
+
+    Map<String, Float> heldTimeByMarketId() {
+        Map<String, Float> heldTimeByMarketId = new HashMap<>();
+        scheduler.forEachHeld((market, heldAmount) -> heldTimeByMarketId.put(market.getId(), heldAmount));
+        return heldTimeByMarketId;
+    }
+
+    void restoreHeldTime(Map<String, Float> heldTimeByMarketId) {
+        if (heldTimeByMarketId.isEmpty()) {
+            return;
+        }
+        for (MarketAPI market : Global.getSector().getEconomy().getMarketsCopy()) {
+            Float heldAmount = heldTimeByMarketId.get(market.getId());
+            if (heldAmount != null) {
+                scheduler.hold(market, heldAmount);
+            }
         }
     }
 

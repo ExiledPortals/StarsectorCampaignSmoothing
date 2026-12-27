@@ -10,6 +10,7 @@ import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 public final class PlanetMarketHookTest {
 
@@ -21,20 +22,27 @@ public final class PlanetMarketHookTest {
         final String name;
         final MarketAPI market;
         LocationAPI location;
+        boolean conditionMarketOnly = true;
         int advanceCalls;
         float advancedAmount;
 
         PlanetMarket(String name, LocationAPI location) {
             this.name = name;
             this.location = location;
-            SectorEntityToken planet = stub(SectorEntityToken.class, name + " planet", (methodName, args) ->
-                    methodName.equals("getContainingLocation") ? this.location : null);
+            SectorEntityToken planet = stub(SectorEntityToken.class, name + " planet", (methodName, args) -> {
+                if (methodName.equals("getContainingLocation")) {
+                    return this.location;
+                }
+                return methodName.equals("getId") ? name + " planet" : null;
+            });
             this.market = stub(MarketAPI.class, name, (methodName, args) -> {
                 if (methodName.equals("advance")) {
                     advanceCalls++;
                     advancedAmount += (Float) args[0];
                 } else if (methodName.equals("getPrimaryEntity")) {
                     return planet;
+                } else if (methodName.equals("isPlanetConditionMarketOnly")) {
+                    return conditionMarketOnly;
                 }
                 return null;
             });
@@ -65,8 +73,10 @@ public final class PlanetMarketHookTest {
         remotePlanetsSpreadEvenlyOverTicks();
         planetsInPlayerLocationAdvanceEveryTick();
         arrivingInPlayerLocationHandsOverHeldTime();
-        heldTimeIsHandedOverBeforeSaves();
+        heldTimeIsKeptThroughASaveAndLoad();
         heldTimeIsForgottenOnGameLoad();
+        marketsThatJoinedTheEconomyAreNotSaved();
+        unclaimedRestoredTimeIsDroppedAfterASweep();
 
         Checks.finish("planet market hook");
     }
@@ -143,24 +153,68 @@ public final class PlanetMarketHookTest {
                 + planet.receivedOrHeld());
     }
 
-    private static void heldTimeIsHandedOverBeforeSaves() {
+    private static void heldTimeIsKeptThroughASaveAndLoad() {
         reset();
         LocationAPI remoteSystem = location("remote");
-        List<PlanetMarket> planets = new ArrayList<>();
+        List<PlanetMarket> planetsBeforeSave = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
-            planets.add(new PlanetMarket("p" + i, remoteSystem));
+            planetsBeforeSave.add(new PlanetMarket("p" + i, remoteSystem));
         }
         for (int tick = 0; tick < 13; tick++) {
-            for (PlanetMarket planet : planets) {
+            for (PlanetMarket planet : planetsBeforeSave) {
                 planet.tick(0.5f);
             }
         }
-        PlanetMarketHook.advanceHeldTime();
-        check(PlanetMarketHook.heldMarketCount() == 0, "nothing held after handing time over");
-        for (PlanetMarket planet : planets) {
-            check(Math.abs(planet.advancedAmount - 6.5f) < 1e-5, planet.name + " got all 6.5 days before the save, was "
-                    + planet.advancedAmount);
+        Map<String, Float> savedHeldTime = PlanetMarketHook.heldTimeByPlanetId();
+        int callsAtSave = totalCalls(planetsBeforeSave);
+        check(savedHeldTime.size() == 4, "4 of 5 planets hold time at the save, was " + savedHeldTime.size());
+        check(totalCalls(planetsBeforeSave) == callsAtSave, "reading the held time advances no planet");
+
+        LocationAPI remoteSystemAfterLoad = location("remote after load");
+        List<PlanetMarket> planetsAfterLoad = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            planetsAfterLoad.add(new PlanetMarket("p" + i, remoteSystemAfterLoad));
         }
+        PlanetMarketHook.restoreHeldTime(savedHeldTime);
+        check(PlanetMarketHook.heldTimeByPlanetId().equals(savedHeldTime),
+                "a save right after the load keeps the time no planet has claimed yet");
+        playerLocation = remoteSystemAfterLoad;
+        PlanetMarket inPlayerLocation = planetsAfterLoad.get(4);
+        inPlayerLocation.tick(0.5f);
+        playerLocation = location("player system after load");
+        for (int tick = 0; tick < 19; tick++) {
+            for (PlanetMarket planet : planetsAfterLoad) {
+                if (tick > 0 || planet != inPlayerLocation) {
+                    planet.tick(0.5f);
+                }
+            }
+        }
+        for (int i = 0; i < 5; i++) {
+            float received = planetsBeforeSave.get(i).advancedAmount + planetsAfterLoad.get(i).receivedOrHeld();
+            check(Math.abs(received - 16f) < 1e-4, "p" + i + " gets all 16 days once across the load, was " + received);
+        }
+    }
+
+    private static void marketsThatJoinedTheEconomyAreNotSaved() {
+        reset();
+        PlanetMarket planet = new PlanetMarket("p", location("remote"));
+        planet.tick(0.5f);
+        planet.tick(0.5f);
+        check(PlanetMarketHook.heldTimeByPlanetId().containsKey("p planet"), "a held planet market is saved");
+        planet.conditionMarketOnly = false;
+        check(PlanetMarketHook.heldTimeByPlanetId().isEmpty(),
+                "a planet market that became a colony isn't saved, as the hook would never hand it the time");
+    }
+
+    private static void unclaimedRestoredTimeIsDroppedAfterASweep() {
+        reset();
+        PlanetMarketHook.restoreHeldTime(Map.of("removed planet", 3f));
+        PlanetMarket planet = new PlanetMarket("p", location("remote"));
+        for (int call = 0; call < 200_001; call++) {
+            planet.tick(0.001f);
+        }
+        check(!PlanetMarketHook.heldTimeByPlanetId().containsKey("removed planet"),
+                "time restored for a planet that no longer calls the hook is dropped instead of saved forever");
     }
 
     private static void heldTimeIsForgottenOnGameLoad() {
@@ -169,9 +223,7 @@ public final class PlanetMarketHookTest {
         planet.tick(0.5f);
         planet.tick(0.5f);
         PlanetMarketHook.forgetHeldTime();
-        int callsBefore = planet.advanceCalls;
-        PlanetMarketHook.advanceHeldTime();
-        check(planet.advanceCalls == callsBefore, "forgotten planet not advanced by a later save");
+        check(PlanetMarketHook.heldTimeByPlanetId().isEmpty(), "forgotten planet time isn't kept in a later save");
     }
 
     private static void reset() {

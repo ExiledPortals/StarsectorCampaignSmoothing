@@ -10,13 +10,15 @@ public final class FastForwardHookTest {
     private static final float SPEED_LOSS = 0.05f;
     private static final float SETTLE_SECONDS = 10f;
     private static final float MEASURE_SECONDS = 30f;
-    private static final float STEADY_LONGEST_STEP = MAX_STEP * (1f + FastForwardStepPlanner.STEADY_STRETCH);
-    private static final float LONGEST_STEP = MAX_STEP * (1f + FastForwardStepPlanner.FRAME_STRETCH) + 1e-6f;
+    private static final float STEADY_LONGEST_STEP = Math.min(MAX_STEP * (1f + FastForwardStepPlanner.STEADY_STRETCH),
+            FastForwardHook.VANILLA_MAX_FRAME_SECONDS);
+    private static final float LONGEST_STEP = FastForwardHook.VANILLA_MAX_FRAME_SECONDS + 1e-6f;
 
     public static void main(String[] args) {
         measuresBeforePlanning();
         lightCampaignRunsFewerLongerSteps();
         heavyCampaignDropsTheStepThatOnlyAddsFrameTime();
+        heavierCampaignKeepsVanillaStepsWhenLongerStepsWouldBeNeeded();
         givesUpNoMoreSpeedThanAllowed();
         noisyFramesKeepOneStepCount();
         loadChangesMoveTheStepCountAfterAHold();
@@ -47,14 +49,22 @@ public final class FastForwardHookTest {
     }
 
     private static void heavyCampaignDropsTheStepThatOnlyAddsFrameTime() {
-        SimulatedCampaign campaign = new SimulatedCampaign(SPEED_LOSS, 0.0064f, 0.007f, 0f);
+        SimulatedCampaign campaign = new SimulatedCampaign(SPEED_LOSS, 0.0036f, 0.007f, 0f);
         int steps = campaign.settle(4);
-        check(steps == 3, "4x with 6.4 ms overhead and 7 ms steps runs 3 steps, was " + steps);
+        check(steps == 3, "4x with 3.6 ms overhead and 7 ms steps runs 3 steps, was " + steps);
         Measurement planned = campaign.measure(4);
-        Measurement vanilla = SimulatedCampaign.fixedSteps(4, 4, 0.0064f, 0.007f);
+        Measurement vanilla = SimulatedCampaign.fixedSteps(4, 4, 0.0036f, 0.007f);
         check(planned.frameSeconds < vanilla.frameSeconds * 0.85f,
                 "frames take " + planned.frameSeconds + " s instead of vanilla's " + vanilla.frameSeconds);
-        check(planned.speed >= vanilla.speed, "and it runs at least vanilla's " + vanilla.speed + "x, was " + planned.speed);
+        check(planned.speed >= vanilla.speed - 1e-3f,
+                "and it runs at least vanilla's " + vanilla.speed + "x, was " + planned.speed);
+    }
+
+    private static void heavierCampaignKeepsVanillaStepsWhenLongerStepsWouldBeNeeded() {
+        SimulatedCampaign campaign = new SimulatedCampaign(SPEED_LOSS, 0.0064f, 0.007f, 0f);
+        int steps = campaign.settle(4);
+        check(steps == 4, "4x with 6.4 ms overhead and 7 ms steps keeps vanilla's 4 steps, as 3 would need steps"
+                + " longer than vanilla's, was " + steps);
     }
 
     private static void givesUpNoMoreSpeedThanAllowed() {
@@ -79,8 +89,8 @@ public final class FastForwardHookTest {
                         check(planned.speed >= bestSpeed * (1f - speedLoss) - 1e-3f,
                                 setup + " runs " + planned.speed + "x with " + steps + " steps, best is " + bestSpeed);
                         check(planned.longestStep <= LONGEST_STEP, setup + " makes " + planned.longestStep + " s steps");
-                        check(planned.mostGameTimeOverVanilla <= 1e-5f,
-                                setup + " advances more game time in a frame than vanilla");
+                        check(planned.mostSecondsAheadOfVanilla <= 1e-4,
+                                setup + " gets ahead of vanilla's game time by " + planned.mostSecondsAheadOfVanilla);
                     }
                 }
             }
@@ -93,12 +103,16 @@ public final class FastForwardHookTest {
         Measurement noisy = campaign.measure(4);
         check(settled == 2, "4x with 8 ms overhead and 4 ms steps, both jittering by 40%, runs 2 steps, was " + settled);
         check(noisy.stepCountChanges == 0, "and never changes step count, changed " + noisy.stepCountChanges + " times");
+        check(noisy.longestStep <= LONGEST_STEP, "no step is longer than vanilla's, was " + noisy.longestStep);
+        check(noisy.mostSecondsBehindVanilla <= 4 * FastForwardHook.VANILLA_MAX_FRAME_SECONDS,
+                "slow frames fall at most one vanilla frame behind, fell " + noisy.mostSecondsBehindVanilla + " s");
+        check(noisy.speed > 3.95f, "and it keeps 4x, was " + noisy.speed);
     }
 
     private static void loadChangesMoveTheStepCountAfterAHold() {
         SimulatedCampaign campaign = new SimulatedCampaign(SPEED_LOSS, 0.008f, 0.002f, 0f);
         check(campaign.settle(4) == 2, "starts at 2 steps");
-        campaign.setCosts(0.0064f, 0.007f);
+        campaign.setCosts(0.0036f, 0.007f);
         check(campaign.runFor(4, 0.3f) == 2, "a third of a second into heavier frames it still runs 2 steps");
         check(campaign.settle(4) == 3, "later it moves to 3 steps");
         campaign.setCosts(0.008f, 0.002f);
@@ -108,11 +122,31 @@ public final class FastForwardHookTest {
     private static void oneLongFrameKeepsTheStepCount() {
         SimulatedCampaign campaign = new SimulatedCampaign(SPEED_LOSS, 0.008f, 0.002f, 0f);
         campaign.settle(4);
+        double behindBeforeHitch = campaign.secondsBehindVanilla;
         campaign.addOneOffDelay(0.2f);
         campaign.frame(4);
         check(campaign.frame(4) == 2, "the frame after a 200 ms frame still runs 2 steps");
         check(campaign.longestStepLastFrame <= LONGEST_STEP,
-                "its steps stay under 1.5 times the max step, were " + campaign.longestStepLastFrame);
+                "its steps are no longer than vanilla's, were " + campaign.longestStepLastFrame);
+        double behindAfterHitch = campaign.secondsBehindVanilla - behindBeforeHitch;
+        check(behindAfterHitch > 0.01, "so it falls behind vanilla's game time, by " + behindAfterHitch + " s");
+        campaign.runFor(4, 0.5f);
+        double behindLater = campaign.secondsBehindVanilla - behindBeforeHitch;
+        check(Math.abs(behindLater) <= 1e-4, "and catches up within half a second, still " + behindLater + " s behind");
+        campaign.addOneOffDelay(0.2f);
+        campaign.frame(4);
+        campaign.frame(4);
+        double behindBeforePause = campaign.secondsBehindVanilla;
+        campaign.paused = true;
+        campaign.runFor(4, 1f);
+        campaign.paused = false;
+        check(Math.abs(campaign.secondsBehindVanilla - behindBeforePause) <= 1e-5,
+                "time owed from a slow frame is neither paid nor added to while paused");
+        campaign.runFor(1, 1f);
+        double behindAfterNormalSpeed = campaign.secondsBehindVanilla - behindBeforeHitch;
+        check(Math.abs(behindAfterNormalSpeed) <= 1e-4,
+                "and is paid at normal speed after fast-forward ends, still " + behindAfterNormalSpeed + " s behind");
+        campaign.settle(4);
         Measurement afterShortHitch = campaign.measure(4);
         check(afterShortHitch.stepCountChanges == 0, "nor in the seconds after it, changed " + afterShortHitch.stepCountChanges);
         campaign.addOneOffDelay(2f);
@@ -133,13 +167,13 @@ public final class FastForwardHookTest {
     }
 
     private static void pausedFramesAreNotLearnedFrom() {
-        SimulatedCampaign campaign = new SimulatedCampaign(SPEED_LOSS, 0.0064f, 0.007f, 0f);
+        SimulatedCampaign campaign = new SimulatedCampaign(SPEED_LOSS, 0.0036f, 0.007f, 0f);
         check(campaign.settle(4) == 3, "starts at 3 steps");
         campaign.paused = true;
         campaign.setCosts(0.004f, 0.0001f);
         campaign.runFor(4, 30f);
         campaign.paused = false;
-        campaign.setCosts(0.0064f, 0.007f);
+        campaign.setCosts(0.0036f, 0.007f);
         Measurement resumed = campaign.measure(4);
         check(resumed.stepCountChanges == 0, "after 30 seconds paused with fast-forward on, it keeps 3 steps, changed "
                 + resumed.stepCountChanges + " times");
@@ -212,7 +246,8 @@ public final class FastForwardHookTest {
         float speed;
         float frameSeconds;
         float longestStep;
-        float mostGameTimeOverVanilla;
+        double mostSecondsAheadOfVanilla;
+        double mostSecondsBehindVanilla;
         int stepCountChanges;
     }
 
@@ -231,6 +266,7 @@ public final class FastForwardHookTest {
         private float gameSecondsLastFrame;
         float gameTimeOverVanillaLastFrame;
         float longestStepLastFrame;
+        double secondsBehindVanilla;
 
         SimulatedCampaign(float speedLoss, float overheadSeconds, float stepSeconds, float noiseShare) {
             planner = new FastForwardStepPlanner(MAX_STEP, speedLoss);
@@ -278,6 +314,7 @@ public final class FastForwardHookTest {
             double gameSeconds = 0;
             int frames = 0;
             int previousSteps = -1;
+            double secondsBehindAtStart = secondsBehindVanilla;
             while (nanos < end) {
                 int steps = frame(vanillaSteps);
                 gameSeconds += gameSecondsLastFrame;
@@ -287,8 +324,10 @@ public final class FastForwardHookTest {
                 }
                 previousSteps = steps;
                 measurement.longestStep = Math.max(measurement.longestStep, longestStepLastFrame);
-                measurement.mostGameTimeOverVanilla = Math.max(measurement.mostGameTimeOverVanilla,
-                        gameTimeOverVanillaLastFrame);
+                measurement.mostSecondsAheadOfVanilla = Math.max(measurement.mostSecondsAheadOfVanilla,
+                        -secondsBehindVanilla);
+                measurement.mostSecondsBehindVanilla = Math.max(measurement.mostSecondsBehindVanilla,
+                        secondsBehindVanilla - secondsBehindAtStart);
             }
             float realSeconds = (nanos - start) / NANOS_PER_SECOND;
             measurement.speed = (float) (gameSeconds / realSeconds);
@@ -310,6 +349,7 @@ public final class FastForwardHookTest {
                 planner.stepFinished(nanos);
             }
             gameTimeOverVanillaLastFrame = gameSecondsLastFrame - vanillaSteps * frameAmount;
+            secondsBehindVanilla -= gameTimeOverVanillaLastFrame;
             nanos += toNanos(overheadSeconds * jitter() + oneOffDelaySeconds);
             oneOffDelaySeconds = 0f;
             lastFrameSeconds = (nanos - frameStart) / NANOS_PER_SECOND;

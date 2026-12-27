@@ -28,12 +28,18 @@ public final class StaggeredSchedulerTest {
         final Map<Market, Float> advancedAmount = new HashMap<>();
         final Map<Market, Integer> advanceCalls = new HashMap<>();
         final List<Market> calledThisTick = new ArrayList<>();
+        final Map<Market, Integer> skipCalls = new HashMap<>();
 
         @Override
         public void advance(Market market, float amount) {
             advancedAmount.merge(market, amount, Float::sum);
             advanceCalls.merge(market, 1, Integer::sum);
             calledThisTick.add(market);
+        }
+
+        @Override
+        public void skip(Market market) {
+            skipCalls.merge(market, 1, Integer::sum);
         }
     }
 
@@ -46,7 +52,8 @@ public final class StaggeredSchedulerTest {
         marketsInPlayerLocationAdvanceEveryTick();
         enteringPlayerLocationHandsOverHeldTime();
         leavingPlayerLocationResumesStagger();
-        handingOverHeldTimeGivesEveryMarketItsTimeOnce();
+        everyTickWithoutAnAdvanceIsASkip();
+        heldTimeSurvivesASaveAndLoadOnce();
         Checks.finish("scheduler");
     }
 
@@ -174,31 +181,55 @@ public final class StaggeredSchedulerTest {
         check(scheduler.pendingAmountFor(arriving) == 0f, "arriving market holds no time");
     }
 
-    private static void handingOverHeldTimeGivesEveryMarketItsTimeOnce() {
+    private static void everyTickWithoutAnAdvanceIsASkip() {
         List<Market> markets = markets(8);
+        Market inPlayerLocation = markets.get(5);
         Recorder recorder = new Recorder();
         StaggeredScheduler<Market> scheduler = new StaggeredScheduler<>(8, recorder);
+        for (int tick = 0; tick < 24; tick++) {
+            scheduler.advance(markets, 0.01f, market -> market == inPlayerLocation);
+        }
+        for (Market market : markets) {
+            int advances = recorder.advanceCalls.getOrDefault(market, 0);
+            int skips = recorder.skipCalls.getOrDefault(market, 0);
+            check(advances + skips == 24, market + " is advanced or skipped on every tick, was " + advances + " and "
+                    + skips);
+        }
+        check(recorder.skipCalls.getOrDefault(markets.get(0), 0) == 21, "a staggered market is skipped 7 ticks in 8");
+        check(!recorder.skipCalls.containsKey(inPlayerLocation), "a market in the player's location is never skipped");
+    }
+
+    private static void heldTimeSurvivesASaveAndLoadOnce() {
+        List<Market> marketsBeforeSave = markets(8);
+        Recorder recorderBeforeSave = new Recorder();
+        StaggeredScheduler<Market> schedulerBeforeSave = new StaggeredScheduler<>(8, recorderBeforeSave);
         for (int tick = 0; tick < 13; tick++) {
-            scheduler.advance(markets, 0.01f);
+            schedulerBeforeSave.advance(marketsBeforeSave, 0.01f);
         }
-        check(scheduler.isHoldingTime(), "the scheduler knows it holds time");
-        recorder.calledThisTick.clear();
-        scheduler.handOverHeldTime(markets);
-        check(!scheduler.isHoldingTime(), "and holds none after the hand-over");
-        for (Market market : markets) {
-            check(Math.abs(recorder.advancedAmount.get(market) - 0.13f) < 1e-5,
-                    market + " has all 13 ticks after the hand-over, was " + recorder.advancedAmount.get(market));
-            check(scheduler.pendingAmountFor(market) == 0f, market + " holds no time after the hand-over");
+        Map<String, Float> savedHeldTime = new HashMap<>();
+        schedulerBeforeSave.forEachHeld((market, heldAmount) -> savedHeldTime.put(market.name, heldAmount));
+        check(savedHeldTime.size() == 7, "7 of 8 markets hold time at the save, was " + savedHeldTime.size());
+
+        List<Market> marketsAfterLoad = markets(8);
+        Recorder recorderAfterLoad = new Recorder();
+        StaggeredScheduler<Market> schedulerAfterLoad = new StaggeredScheduler<>(8, recorderAfterLoad);
+        for (Market market : marketsAfterLoad) {
+            Float heldAmount = savedHeldTime.get(market.name);
+            if (heldAmount != null) {
+                schedulerAfterLoad.hold(market, heldAmount);
+            }
         }
-        check(recorder.calledThisTick.size() == 7, "only markets holding time advance, was "
-                + recorder.calledThisTick.size());
         for (int tick = 0; tick < 19; tick++) {
-            scheduler.advance(markets, 0.01f);
+            schedulerAfterLoad.advance(marketsAfterLoad, 0.01f);
         }
-        check(scheduler.isHoldingTime(), "ticks after the hand-over hold time again");
-        for (Market market : markets) {
-            float received = recorder.advancedAmount.get(market) + scheduler.pendingAmountFor(market);
-            check(Math.abs(received - 0.32f) < 1e-5, market + " keeps receiving each tick once, was " + received);
+        for (int index = 0; index < 8; index++) {
+            Market beforeSave = marketsBeforeSave.get(index);
+            Market afterLoad = marketsAfterLoad.get(index);
+            float received = recorderBeforeSave.advancedAmount.getOrDefault(beforeSave, 0f)
+                    + recorderAfterLoad.advancedAmount.getOrDefault(afterLoad, 0f)
+                    + schedulerAfterLoad.pendingAmountFor(afterLoad);
+            check(Math.abs(received - 0.32f) < 1e-5, afterLoad + " gets every tick once across the load, was "
+                    + received);
         }
     }
 

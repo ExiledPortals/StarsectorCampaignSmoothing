@@ -35,9 +35,22 @@ public final class FeatureSwitchesTest {
         hoverCheckLooksAtEveryObjectWhenOff();
         distantObjectsStepEveryFrameWhenOff();
         distantFleetsNeedDistantObjects();
+        marketListsAreCopiedOnlyWhileMarketsAreStaggered();
 
         allOn();
         Checks.finish("feature switch");
+    }
+
+    private static void marketListsAreCopiedOnlyWhileMarketsAreStaggered() {
+        List<MarketAPI> liveMarkets = new ArrayList<>(List.of(stub(MarketAPI.class, Map.of())));
+        FeatureSwitches.copyMarketListsWhileMarketsAreStaggered(true);
+        List<MarketAPI> whileStaggered = MarketListHook.copyOf(liveMarkets);
+        check(whileStaggered != liveMarkets && whileStaggered.equals(liveMarkets),
+                "while markets are staggered every caller gets its own copy of the list");
+        FeatureSwitches.copyMarketListsWhileMarketsAreStaggered(false);
+        check(MarketListHook.copyOf(liveMarkets) == liveMarkets,
+                "with markets not staggered callers get the game's own list, as in vanilla");
+        FeatureSwitches.copyMarketListsWhileMarketsAreStaggered(true);
     }
 
     private static void planetMarketsHoldTimeOnlyWhileOn() {

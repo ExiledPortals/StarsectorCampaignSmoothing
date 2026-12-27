@@ -1,17 +1,17 @@
-[center][url=https://trilink.wispborne.com/open.html?mod=%7B%22url%22%3A%22https%3A%2F%2Fraw.githubusercontent.com%2FExiledPortals%2FStarsectorCampaignSmoothing%2Fmain%2FCampaignSmoothing.version%22%2C%22id%22%3A%22campaignSmoothing%22%2C%22version%22%3A%220.4.3%22%7D][img]https://trilink.wispborne.com/badges/install-badge.svg[/img][/url]
+[center][url="https://trilink.wispborne.com/open.html?mod=%7B%22url%22%3A%22https%3A%2F%2Fraw.githubusercontent.com%2FExiledPortals%2FStarsectorCampaignSmoothing%2Fmain%2FCampaignSmoothing.version%22%2C%22id%22%3A%22campaignSmoothing%22%2C%22version%22%3A%220.4.3%22%7D"][img]https://trilink.wispborne.com/badges/install-badge.svg[/img][/url]
 
-[size=12pt][b][url=https://github.com/ExiledPortals/StarsectorCampaignSmoothing/releases/latest]Download[/url][/b][/size] | [url=https://github.com/ExiledPortals/StarsectorCampaignSmoothing]Source (GitHub)[/url][/center]
+[size=12pt][b][url="https://github.com/ExiledPortals/StarsectorCampaignSmoothing/releases/latest"]Download[/url][/b][/size] | [url="https://github.com/ExiledPortals/StarsectorCampaignSmoothing"]Source (GitHub)[/url][/center]
 
-Campaign Smoothing attempts to make the campaign map less choppy by spreading the game's campaign work more evenly across frames. It doesn't add or remove anything the game does. Nothing runs slower in game time: things that update less often make up the missed time in their next update. It's safe to add to or remove from a save, and doesn't need any special installation work.
+Campaign Smoothing attempts to make the campaign map less choppy by spreading the game's campaign work more evenly across frames. It doesn't add or remove anything the game already does. Nothing runs slower in game time: things that update less often make up the missed time in their next update. It's safe to add to or remove from a save, and doesn't need any special installation work.
 
 [size=14pt][b]How it works (low tech explanation)[/b][/size]
 
 [table]
 [tr][td][b]How vanilla works[/b][/td][td][b]How Campaign Smoothing attempts to fix it[/b][/td][/tr]
 [tr][td][hr][/td][td][hr][/td][/tr]
-[tr][td]Starsector updates every market in the sector on every campaign tick, and several times per frame at higher campaign speeds.[/td][td]Markets outside your star system update in "turns" once every 8 ticks, so that work is spread evenly across frames. Markets in the system you're in still update every tick so you don't see any direct gameplay difference.[/td][/tr]
+[tr][td]Starsector updates every market in the sector on every campaign tick, and several times per frame at higher campaign speeds.[/td][td]Markets outside your star system update in "turns" once every 8 ticks, so that work is spread evenly across frames. Markets in the system you're in still update every tick. You shouldn't see any direct gameplay difference.[/td][/tr]
 [tr][td][hr][/td][td][hr][/td][/tr]
-[tr][td]The game updates uncolonised planets' markets separately.[/td][td]They get the same treatment.[/td][/tr]
+[tr][td]The game updates uncolonised planets' markets separately.[/td][td]They get the same treatment as above.[/td][/tr]
 [tr][td][hr][/td][td][hr][/td][/tr]
 [tr][td]When you fast-forward (including with SpeedUp) the game repeats the whole campaign update several times per frame.[/td][td]Campaign Smoothing dynamically runs fewer, longer updates instead, so each frame does less work for the same game speed.[/td][/tr]
 [tr][td][hr][/td][td][hr][/td][/tr]
@@ -26,14 +26,13 @@ Campaign Smoothing attempts to make the campaign map less choppy by spreading th
 
 [spoiler]
 [list]
-[*]Construction, upgrades and temporary price or supply changes on markets outside your star system can finish up to about 12 in-game minutes late, or about 40 if your frame rate is low. That is well under a second in real time.
+[*]Construction, upgrades and temporary price or supply changes on markets outside your star system can finish up to about 17 in-game minutes late, or about 35 if your frame rate is low or you're fast-forwarding. That is well under a second in real time.
 [*]Some market scripts from the game or other mods that count updates instead of time can run a little less often.
-[*]If you pause or unpause at exactly the wrong moment, markets outside your system can gain or lose a split second of time.
-[*]Uncolonised planets outside your system can react to changes up to about 0.7 in-game days late, which is about 7 seconds in real time.
-[*]When fast-forwarding, a very busy campaign can run slightly below the speed you picked (never more than 5% below the fastest your PC can manage) in exchange for smoother frames. The market delays above can also be up to twice as long.
+[*]Uncolonised planets outside your system can react to changes up to about 0.7 in-game days late, or about 1.4 days if your frame rate is low or you're fast-forwarding.
+[*]When fast-forwarding, a very busy campaign can run slightly below the speed you picked (never more than 5% below the fastest your PC can manage) in exchange for smoother frames.
 [*]NPC fleets far away from you in hyperspace and off screen can react up to about a tenth of a second late. They still move normally.
 [*]A comm relay that's just been built or removed can take up to a quarter of a second to count.
-[*]Mods that ask the game for a system's markets get their own copy of the list, so a mod that changes the list no longer changes it for the game and other mods.
+[*]While market updates are spread out, mods that ask the game for a system's markets get their own copy of the list, so a mod that changes the list no longer changes it for the game and other mods.
 [*]Combat, the monthly economy update and anything that happens while paused are unchanged.
 [*]Overall, this should have no real effect on the mechanics of markets and hyperspace.
 [/list]
@@ -43,7 +42,7 @@ Campaign Smoothing attempts to make the campaign map less choppy by spreading th
 
 I've packaged an easy Java Flight Recorder function into this mod to help identify where performance might be an issue.
 
-Press Ctrl+Shift+F12 (lunalib toggleable) on the campaign map to start recording which mods are using the game's time, play as usual for a minute or two, then press it again. Campaign Smoothing writes a report into the profiles folder inside its mod folder and shows the three busiest mods in the message log. Recording stops by itself after 5 minutes.
+Press Ctrl+Shift+F12 on the campaign map to start recording which mods are using the game's time, play as usual for a minute or two, then press it again. Campaign Smoothing writes a report into the profiles folder inside its mod folder and shows the three busiest mods in the message log. Recording stops by itself after 5 minutes and keeps going through battles, but only stops on the campaign map.
 
 For each mod, the report shows how much of the game's busy time went to work that mod started, how much ran in the mod's own code, and how much memory it used up. Mods that rewrite the game's own code, such as Prepatcher and Fast Rendering, count as Starsector. To change the key or turn the hotkey off, use Campaign Smoothing's page in LunaLib's settings, or without LunaLib, edit campaignSmoothingProfilerKey or campaignSmoothingProfilerHotkey in Campaign Smoothing's data\config\settings.json.
 
@@ -57,8 +56,8 @@ This mod was created with assistance from Claude Opus 5.5.
 
 [size=14pt][b]License[/b][/size]
 
-Campaign Smoothing is licensed under the [url=https://github.com/ExiledPortals/StarsectorCampaignSmoothing/blob/main/LICENSE]GNU General Public License v3.0[/url].
+Campaign Smoothing is licensed under the [url="https://github.com/ExiledPortals/StarsectorCampaignSmoothing/blob/main/LICENSE"]GNU General Public License v3.0[/url].
 
 [size=14pt][b]Changelog[/b][/size]
 
-The changelog is in [url=https://github.com/ExiledPortals/StarsectorCampaignSmoothing/blob/main/CHANGELOG.md]CHANGELOG.md[/url] on GitHub.
+The changelog is in [url="https://github.com/ExiledPortals/StarsectorCampaignSmoothing/blob/main/CHANGELOG.md"]CHANGELOG.md[/url] on GitHub.

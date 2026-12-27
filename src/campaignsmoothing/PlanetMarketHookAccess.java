@@ -3,6 +3,8 @@ package campaignsmoothing;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.HashMap;
+import java.util.Map;
 import org.apache.log4j.Logger;
 
 final class PlanetMarketHookAccess {
@@ -13,12 +15,12 @@ final class PlanetMarketHookAccess {
     private static final String HOOK_CLASS = "campaignsmoothing.agent.PlanetMarketHook";
     private static final String PATCHED_STATUS_PREFIX = "patched";
 
-    private final MethodHandle advanceHeldTime;
-    private final MethodHandle forgetHeldTime;
+    private final MethodHandle heldTimeByPlanetId;
+    private final MethodHandle restoreHeldTime;
 
-    private PlanetMarketHookAccess(MethodHandle advanceHeldTime, MethodHandle forgetHeldTime) {
-        this.advanceHeldTime = advanceHeldTime;
-        this.forgetHeldTime = forgetHeldTime;
+    private PlanetMarketHookAccess(MethodHandle heldTimeByPlanetId, MethodHandle restoreHeldTime) {
+        this.heldTimeByPlanetId = heldTimeByPlanetId;
+        this.restoreHeldTime = restoreHeldTime;
     }
 
     static PlanetMarketHookAccess findIfPatched() {
@@ -29,30 +31,31 @@ final class PlanetMarketHookAccess {
         try {
             Class<?> hookClass = Class.forName(HOOK_CLASS, true, ClassLoader.getSystemClassLoader());
             MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            MethodType noArguments = MethodType.methodType(void.class);
             return new PlanetMarketHookAccess(
-                    lookup.findStatic(hookClass, "advanceHeldTime", noArguments),
-                    lookup.findStatic(hookClass, "forgetHeldTime", noArguments));
+                    lookup.findStatic(hookClass, "heldTimeByPlanetId", MethodType.methodType(Map.class)),
+                    lookup.findStatic(hookClass, "restoreHeldTime", MethodType.methodType(void.class, Map.class)));
         } catch (ReflectiveOperationException | LinkageError e) {
-            LOG.warn("Campaign Smoothing can't reach its planet market hook, so held planet time isn't handed over"
-                    + " before saves", e);
+            LOG.warn("Campaign Smoothing can't reach its planet market hook, so held planet time isn't kept in saves",
+                    e);
             return null;
         }
     }
 
-    void advanceHeldTime() {
-        invoke(advanceHeldTime, "hand held time to planet markets");
-    }
-
-    void forgetHeldTime() {
-        invoke(forgetHeldTime, "forget held planet market time");
-    }
-
-    private static void invoke(MethodHandle hookMethod, String action) {
+    Map<String, Float> heldTimeByPlanetId() {
         try {
-            hookMethod.invokeExact();
+            Map<?, ?> heldTime = (Map<?, ?>) heldTimeByPlanetId.invokeExact();
+            return SavedHeldTime.secondsById(heldTime);
         } catch (Throwable e) {
-            LOG.warn("Campaign Smoothing couldn't " + action, e);
+            LOG.warn("Campaign Smoothing couldn't read the time held for planet markets", e);
+            return new HashMap<>();
+        }
+    }
+
+    void restoreHeldTime(Map<String, Float> heldTimeByPlanetId) {
+        try {
+            restoreHeldTime.invokeExact(heldTimeByPlanetId);
+        } catch (Throwable e) {
+            LOG.warn("Campaign Smoothing couldn't restore the time held for planet markets", e);
         }
     }
 }

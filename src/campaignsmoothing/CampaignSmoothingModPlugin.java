@@ -4,6 +4,7 @@ import com.fs.starfarer.api.BaseModPlugin;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.SectorAPI;
 import com.fs.starfarer.api.campaign.econ.EconomyAPI;
+import java.util.Map;
 import org.apache.log4j.Logger;
 
 public class CampaignSmoothingModPlugin extends BaseModPlugin {
@@ -32,6 +33,8 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
 
     private boolean standingDown;
     private VanillaMarketAdvance vanillaMarketAdvance;
+    private MarketStaggerScript marketStagger;
+    private HeldMarketTimeDelivery heldMarketTimeDelivery;
     private boolean patcherHooksFound;
     private PlanetMarketHookAccess planetMarketHook;
     private ProfilerAccess profiler;
@@ -53,18 +56,22 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     @Override
     public void onGameLoad(boolean newGame) {
         vanillaMarketAdvance = null;
+        marketStagger = null;
+        heldMarketTimeDelivery = null;
         if (standingDown) {
             return;
         }
         attachPatcherOnce();
         findPatcherHooksOnce();
-        if (planetMarketHook != null) {
-            planetMarketHook.forgetHeldTime();
-        }
+        Map<String, Float> savedMarketTime = SavedHeldTime.takeMarketTime();
+        Map<String, Float> savedPlanetMarketTime = SavedHeldTime.takePlanetMarketTime();
         SmoothingToggles toggles = SmoothingToggles.read(lunaLib, ModSettings.booleanOr(PROFILER_HOTKEY_SETTING, true),
                 ModSettings.intOr(PROFILER_KEY_SETTING, DEFAULT_PROFILER_KEY));
         if (featureSwitches != null) {
             featureSwitches.apply(toggles);
+        }
+        if (planetMarketHook != null) {
+            planetMarketHook.restoreHeldTime(savedPlanetMarketTime);
         }
         if (!toggles.switchedOff().isEmpty()) {
             LOG.info("Campaign Smoothing features switched off in its settings for this save: " + toggles.switchedOff());
@@ -80,15 +87,38 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         if (prepatcherSchedulesMarkets) {
             LOG.info("Campaign Smoothing market updates off: StarsectorPrepatcher's market scheduler already spreads "
                     + "them out. The other Campaign Smoothing patches stay on");
-            return;
         }
+        boolean marketsStaggered = prepatcherSchedulesMarkets || startMarketStagger(toggles);
+        if (featureSwitches != null) {
+            featureSwitches.copyMarketListsWhileMarketsAreStaggered(marketsStaggered);
+        }
+        handBackSavedMarketTime(savedMarketTime);
+    }
+
+    @Override
+    public void onNewGame() {
+        if (planetMarketHook != null) {
+            planetMarketHook.restoreHeldTime(Map.of());
+        }
+    }
+
+    private void handBackSavedMarketTime(Map<String, Float> savedMarketTime) {
+        if (marketStagger != null) {
+            marketStagger.restoreHeldTime(savedMarketTime);
+        } else if (!savedMarketTime.isEmpty()) {
+            heldMarketTimeDelivery = new HeldMarketTimeDelivery(savedMarketTime);
+            Global.getSector().addTransientScript(heldMarketTimeDelivery);
+        }
+    }
+
+    private boolean startMarketStagger(SmoothingToggles toggles) {
         if (!toggles.marketStagger()) {
-            return;
+            return false;
         }
         int ticksPerCycle = ticksPerCycle();
         if (ticksPerCycle <= 1) {
             LOG.info("Campaign Smoothing off: " + TICKS_PER_CYCLE_SETTING + " is " + ticksPerCycle);
-            return;
+            return false;
         }
         SectorAPI sector = Global.getSector();
         EconomyAPI economy = sector.getEconomy();
@@ -97,19 +127,24 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         } catch (ReflectiveOperationException | RuntimeException e) {
             LOG.warn("Campaign Smoothing off: can't reach the economy's skipMarketAdvance flag on "
                     + economy.getClass().getName(), e);
-            return;
+            return false;
         }
         vanillaMarketAdvance.setSkipped(economy, true);
         if (!sector.hasTransientScript(MarketStaggerScript.class)) {
-            sector.addTransientScript(new MarketStaggerScript(vanillaMarketAdvance, ticksPerCycle));
+            marketStagger = new MarketStaggerScript(vanillaMarketAdvance, ticksPerCycle);
+            sector.addTransientScript(marketStagger);
         }
         LOG.info("Campaign Smoothing on: each market advances once every " + ticksPerCycle + " campaign ticks");
+        return true;
     }
 
     @Override
     public void beforeGameSave() {
-        if (planetMarketHook != null) {
-            planetMarketHook.advanceHeldTime();
+        try {
+            SavedHeldTime.store(heldMarketTime(), planetMarketHook == null ? Map.of()
+                    : planetMarketHook.heldTimeByPlanetId());
+        } catch (RuntimeException storeFailure) {
+            LOG.warn("Campaign Smoothing couldn't keep the time markets are holding in this save", storeFailure);
         }
         if (vanillaMarketAdvance != null) {
             vanillaMarketAdvance.setSkipped(Global.getSector().getEconomy(), false);
@@ -118,6 +153,7 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
 
     @Override
     public void afterGameSave() {
+        SavedHeldTime.remove();
         if (vanillaMarketAdvance != null) {
             vanillaMarketAdvance.setSkipped(Global.getSector().getEconomy(), true);
         }
@@ -126,6 +162,13 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     @Override
     public void onGameSaveFailed() {
         afterGameSave();
+    }
+
+    private Map<String, Float> heldMarketTime() {
+        if (marketStagger != null) {
+            return marketStagger.heldTimeByMarketId();
+        }
+        return heldMarketTimeDelivery == null ? Map.of() : heldMarketTimeDelivery.heldTimeByMarketId();
     }
 
     private void attachPatcherOnce() {

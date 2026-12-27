@@ -12,6 +12,6 @@ public final class MarketListHook {
     }
 
     public static List<MarketAPI> copyOf(List<MarketAPI> marketsInLocation) {
-        return new ArrayList<>(marketsInLocation);
+        return FeatureSwitches.marketListsCopied ? new ArrayList<>(marketsInLocation) : marketsInLocation;
     }
 }
