@@ -40,10 +40,12 @@ final class MarketStaggerScript implements EveryFrameScript {
 
     private final VanillaMarketAdvance vanillaMarketAdvance;
     private final StaggeredScheduler<MarketAPI> scheduler;
+    private long lastClockTimestamp;
 
     MarketStaggerScript(VanillaMarketAdvance vanillaMarketAdvance, int ticksPerCycle) {
         this.vanillaMarketAdvance = vanillaMarketAdvance;
         this.scheduler = new StaggeredScheduler<>(ticksPerCycle, new MarketAdvancer());
+        this.lastClockTimestamp = Global.getSector().getClock().getTimestamp();
     }
 
     @Override
@@ -60,16 +62,21 @@ final class MarketStaggerScript implements EveryFrameScript {
     public void advance(float amount) {
         SectorAPI sector = Global.getSector();
         EconomyAPI economy = sector.getEconomy();
+        long clockTimestamp = sector.getClock().getTimestamp();
+        boolean gameTimePassedThisStep = clockTimestamp != lastClockTimestamp;
+        lastClockTimestamp = clockTimestamp;
         if (!vanillaMarketAdvance.controls(economy)) {
             return;
         }
         vanillaMarketAdvance.setSkipped(economy, true);
-        if (sector.isPaused()) {
-            advanceConditionsThatRunWhilePaused(economy, amount);
-        } else {
+        if (!sector.isPaused()) {
             LocationAPI playerLocation = sector.getCurrentLocation();
             scheduler.advance(economy.getMarketsCopy(), amount,
                     market -> playerLocation != null && locationOf(market) == playerLocation);
+        } else if (gameTimePassedThisStep) {
+            scheduler.holdAll(economy.getMarketsCopy(), amount);
+        } else {
+            advanceConditionsThatRunWhilePaused(economy, amount);
         }
     }
 

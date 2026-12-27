@@ -70,6 +70,13 @@ public final class StaggeredScheduler<T> {
         slot.lastSeenTick = tick;
     }
 
+    public void holdAll(List<T> items, float amount) {
+        for (T item : items) {
+            hold(item, amount);
+            advancer.skip(item);
+        }
+    }
+
     public void forEachHeld(BiConsumer<T, Float> heldAmountConsumer) {
         for (Map.Entry<T, Slot> slotEntry : slotsByItem.entrySet()) {
             float pendingAmount = slotEntry.getValue().pendingAmount;

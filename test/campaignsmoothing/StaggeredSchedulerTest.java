@@ -54,6 +54,7 @@ public final class StaggeredSchedulerTest {
         leavingPlayerLocationResumesStagger();
         everyTickWithoutAnAdvanceIsASkip();
         heldTimeSurvivesASaveAndLoadOnce();
+        aStepCutShortByAPauseIsHeldForTheNextTurn();
         Checks.finish("scheduler");
     }
 
@@ -231,6 +232,35 @@ public final class StaggeredSchedulerTest {
             check(Math.abs(received - 0.32f) < 1e-5, afterLoad + " gets every tick once across the load, was "
                     + received);
         }
+    }
+
+    private static void aStepCutShortByAPauseIsHeldForTheNextTurn() {
+        List<Market> markets = markets(8);
+        Market inPlayerLocation = markets.get(2);
+        Recorder recorder = new Recorder();
+        StaggeredScheduler<Market> scheduler = new StaggeredScheduler<>(8, recorder);
+        for (int tick = 0; tick < 5; tick++) {
+            scheduler.advance(markets, 0.01f, market -> market == inPlayerLocation);
+        }
+        Map<Market, Integer> advancesBeforePause = new HashMap<>(recorder.advanceCalls);
+        Map<Market, Integer> skipsBeforePause = new HashMap<>(recorder.skipCalls);
+        scheduler.holdAll(markets, 0.01f);
+        check(recorder.advanceCalls.equals(advancesBeforePause), "no market advances on the step the pause cut short");
+        for (Market market : markets) {
+            int newSkips = recorder.skipCalls.getOrDefault(market, 0) - skipsBeforePause.getOrDefault(market, 0);
+            check(newSkips == 1, market + " has its people marked as advanced on the step the pause cut short, was "
+                    + newSkips);
+        }
+        for (int tick = 0; tick < 10; tick++) {
+            scheduler.advance(markets, 0.01f, market -> market == inPlayerLocation);
+        }
+        for (Market market : markets) {
+            float received = recorder.advancedAmount.getOrDefault(market, 0f) + scheduler.pendingAmountFor(market);
+            check(Math.abs(received - 0.16f) < 1e-5, market + " keeps the time of the step the pause cut short, was "
+                    + received);
+        }
+        check(Math.abs(scheduler.pendingAmountFor(inPlayerLocation)) < 1e-6,
+                "a market in the player's location gets it on the next unpaused tick");
     }
 
     private static void leavingPlayerLocationResumesStagger() {
