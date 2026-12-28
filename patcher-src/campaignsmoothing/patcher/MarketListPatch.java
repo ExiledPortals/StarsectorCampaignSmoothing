@@ -14,6 +14,7 @@ public final class MarketListPatch extends GamePatch {
             "(Lcom/fs/starfarer/api/campaign/LocationAPI;)Ljava/util/List;";
     private static final MethodCall LIVE_LIST_LOOKUP = MethodCall.onClass(
             "com/fs/starfarer/campaign/econ/reach/ReachEconomy", TARGET_METHOD, TARGET_METHOD_DESCRIPTOR);
+    private static final TargetMethod TARGET = new TargetMethod(TARGET_METHOD, TARGET_METHOD_DESCRIPTOR);
     private static final MethodCall COPY_HOOK = MethodCall.staticMethod(HOOK_CLASS, "copyOf",
             "(Ljava/util/List;)Ljava/util/List;");
 
@@ -32,25 +33,12 @@ public final class MarketListPatch extends GamePatch {
             return null;
         }
         return ClassPatching.rewrite(classBytes, (name, descriptor, method) ->
-                isTargetMethod(name, descriptor) ? new CopyAfterLookup(method) : method);
+                TARGET.matches(name, descriptor) ? new CopyAfterLookup(method) : method);
     }
 
     private static boolean looksUpTheLiveListOnly(byte[] classBytes) {
-        int[] liveListLookups = {0};
-        int[] otherCalls = {0};
-        ClassPatching.scanCalls(classBytes, MarketListPatch::isTargetMethod,
-                (opcode, owner, callName, callDescriptor) -> {
-                    if (LIVE_LIST_LOOKUP.matches(opcode, owner, callName, callDescriptor)) {
-                        liveListLookups[0]++;
-                    } else {
-                        otherCalls[0]++;
-                    }
-                });
-        return liveListLookups[0] == 1 && otherCalls[0] == 0;
-    }
-
-    private static boolean isTargetMethod(String name, String descriptor) {
-        return TARGET_METHOD.equals(name) && TARGET_METHOD_DESCRIPTOR.equals(descriptor);
+        return ClassPatching.countCalls(classBytes, TARGET::matches, LIVE_LIST_LOOKUP::matches) == 1
+                && ClassPatching.countCalls(classBytes, TARGET::matches, ClassPatching.CallMatcher.ANY_CALL) == 1;
     }
 
     private static final class CopyAfterLookup extends InstructionVisitor {

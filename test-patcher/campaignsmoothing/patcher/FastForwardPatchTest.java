@@ -38,7 +38,7 @@ public final class FastForwardPatchTest {
         if (patched == null) {
             return;
         }
-        List<Instruction> instructions = FastForwardPatch.recordInstructions(patched, loopSite.methodName,
+        List<Instruction> instructions = PatchTestKit.recordInstructions(patched, loopSite.methodName,
                 loopSite.methodDescriptor);
         int stepsCall = indexOfHookCall(instructions, "stepsThisFrame");
         int scaleCall = indexOfHookCall(instructions, "scaleStepAmount");
@@ -60,7 +60,9 @@ public final class FastForwardPatchTest {
         Instruction engineAdvance = instructions.get(finishedCall - 1);
         check(engineAdvance.opcode == Opcodes.INVOKEVIRTUAL && "advance".equals(engineAdvance.name),
                 gameJar + ": the step end is marked right after the engine advances");
-        check(instructions.size() == loopSite.originalInstructionCount + 6,
+        int originalSize = PatchTestKit.recordInstructions(original, loopSite.methodName, loopSite.methodDescriptor)
+                .size();
+        check(instructions.size() == originalSize + 6,
                 gameJar + ": only the six hook instructions were added");
     }
 
@@ -72,7 +74,7 @@ public final class FastForwardPatchTest {
         if (patched == null) {
             return;
         }
-        List<Instruction> instructions = FastForwardPatch.recordInstructions(patched, loopSite.methodName,
+        List<Instruction> instructions = PatchTestKit.recordInstructions(patched, loopSite.methodName,
                 loopSite.methodDescriptor);
         int stepsCall = indexOfHookCall(instructions, "stepsThisFrame");
         int otherRead = indexOfCall(instructions, OTHER_PATCH_HOOK);
@@ -89,7 +91,7 @@ public final class FastForwardPatchTest {
         if (patched == null) {
             return;
         }
-        List<Instruction> instructions = FastForwardPatch.recordInstructions(patched, loopSite.methodName,
+        List<Instruction> instructions = PatchTestKit.recordInstructions(patched, loopSite.methodName,
                 loopSite.methodDescriptor);
         int stepsCall = indexOfHookCall(instructions, "stepsThisFrame");
         check(stepsCall >= 0 && instructions.get(stepsCall + 2).opcode == Opcodes.ICONST_0

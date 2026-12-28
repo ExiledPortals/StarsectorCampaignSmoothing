@@ -9,18 +9,14 @@ import org.apache.log4j.Logger;
 
 final class PlanetMarketHookAccess {
 
-    static final String TICKS_PER_CYCLE_PROPERTY = "campaignsmoothing.planetMarkets.ticksPerCycle";
-
     private static final Logger LOG = Logger.getLogger(PlanetMarketHookAccess.class);
     private static final String HOOK_CLASS = "campaignsmoothing.agent.PlanetMarketHook";
     private static final String PATCHED_STATUS_PREFIX = "patched";
 
     private final MethodHandle heldTimeByPlanetId;
-    private final MethodHandle restoreHeldTime;
 
-    private PlanetMarketHookAccess(MethodHandle heldTimeByPlanetId, MethodHandle restoreHeldTime) {
+    private PlanetMarketHookAccess(MethodHandle heldTimeByPlanetId) {
         this.heldTimeByPlanetId = heldTimeByPlanetId;
-        this.restoreHeldTime = restoreHeldTime;
     }
 
     static PlanetMarketHookAccess findIfPatched() {
@@ -30,10 +26,8 @@ final class PlanetMarketHookAccess {
         }
         try {
             Class<?> hookClass = Class.forName(HOOK_CLASS, true, ClassLoader.getSystemClassLoader());
-            MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            return new PlanetMarketHookAccess(
-                    lookup.findStatic(hookClass, "heldTimeByPlanetId", MethodType.methodType(Map.class)),
-                    lookup.findStatic(hookClass, "restoreHeldTime", MethodType.methodType(void.class, Map.class)));
+            return new PlanetMarketHookAccess(MethodHandles.publicLookup().findStatic(hookClass, "heldTimeByPlanetId",
+                    MethodType.methodType(Map.class)));
         } catch (ReflectiveOperationException | LinkageError e) {
             LOG.warn("Campaign Smoothing can't reach its planet market hook, so held planet time isn't kept in saves",
                     e);
@@ -48,14 +42,6 @@ final class PlanetMarketHookAccess {
         } catch (Throwable e) {
             LOG.warn("Campaign Smoothing couldn't read the time held for planet markets", e);
             return new HashMap<>();
-        }
-    }
-
-    void restoreHeldTime(Map<String, Float> heldTimeByPlanetId) {
-        try {
-            restoreHeldTime.invokeExact(heldTimeByPlanetId);
-        } catch (Throwable e) {
-            LOG.warn("Campaign Smoothing couldn't restore the time held for planet markets", e);
         }
     }
 }

@@ -48,7 +48,7 @@ public final class DistantFleetHook {
     }
 
     static float upkeepShareFor(CampaignFleetAPI fleet, float vanillaValue) {
-        return FLEET_UPKEEP.shareOf(fleet, vanillaValue, DistantEntityHook.SKIPPED);
+        return FLEET_UPKEEP.shareOf(fleet, vanillaValue);
     }
 
     public static void advanceFleetPerson(Person person, float amount, CampaignFleetAPI fleet) {

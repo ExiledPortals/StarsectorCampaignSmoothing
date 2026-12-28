@@ -35,6 +35,16 @@ final class ClassPatching {
         return writer.toByteArray();
     }
 
+    static int countCalls(byte[] classBytes, BiPredicate<String, String> scannedMethods, CallMatcher counted) {
+        int[] matchingCalls = {0};
+        scanCalls(classBytes, scannedMethods, (opcode, owner, name, descriptor) -> {
+            if (counted.matches(opcode, owner, name, descriptor)) {
+                matchingCalls[0]++;
+            }
+        });
+        return matchingCalls[0];
+    }
+
     static void scanCalls(byte[] classBytes, BiPredicate<String, String> scannedMethods, CallListener listener) {
         scan(classBytes, (name, descriptor) -> scannedMethods.test(name, descriptor) ? callWatcher(listener) : null);
     }
@@ -66,5 +76,11 @@ final class ClassPatching {
 
     interface CallListener {
         void onCall(int opcode, String owner, String name, String descriptor);
+    }
+
+    interface CallMatcher {
+        CallMatcher ANY_CALL = (opcode, owner, name, descriptor) -> true;
+
+        boolean matches(int opcode, String owner, String name, String descriptor);
     }
 }

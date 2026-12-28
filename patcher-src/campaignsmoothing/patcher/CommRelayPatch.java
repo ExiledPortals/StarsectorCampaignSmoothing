@@ -14,6 +14,7 @@ public final class CommRelayPatch extends GamePatch {
     private static final String ENTITY = "Lcom/fs/starfarer/api/campaign/SectorEntityToken;";
     static final String RELAY_SEARCH = "findNearestCommRelayToReceive";
     static final String RELAY_SEARCH_DESCRIPTOR = "(" + ENTITY + ")" + ENTITY;
+    private static final TargetMethod RELAY_SEARCH_METHOD = new TargetMethod(RELAY_SEARCH, RELAY_SEARCH_DESCRIPTOR);
 
     private static final String RELAY_TAG = "comm_relay";
     private static final String TAG_LOOKUP = "getEntitiesWithTag";
@@ -40,12 +41,12 @@ public final class CommRelayPatch extends GamePatch {
             return null;
         }
         return ClassPatching.rewrite(classBytes, (name, descriptor, method) ->
-                isRelaySearch(name, descriptor) ? new RelayLookupRedirect(method) : method);
+                RELAY_SEARCH_METHOD.matches(name, descriptor) ? new RelayLookupRedirect(method) : method);
     }
 
     static List<String> relayLookups(byte[] classBytes) {
         List<String> lookupOwners = new ArrayList<>();
-        ClassPatching.scan(classBytes, (name, descriptor) -> !isRelaySearch(name, descriptor) ? null
+        ClassPatching.scan(classBytes, (name, descriptor) -> !RELAY_SEARCH_METHOD.matches(name, descriptor) ? null
                 : new InstructionVisitor(null) {
                     @Override
                     void visitCall(Instruction call, boolean isInterface) {
@@ -55,10 +56,6 @@ public final class CommRelayPatch extends GamePatch {
                     }
                 });
         return lookupOwners;
-    }
-
-    private static boolean isRelaySearch(String name, String descriptor) {
-        return RELAY_SEARCH.equals(name) && RELAY_SEARCH_DESCRIPTOR.equals(descriptor);
     }
 
     private static boolean isRelayLookup(Instruction call, Instruction loadedTag) {

@@ -6,6 +6,7 @@ public final class RuntimePatcher {
 
     public static final String AGENT_LOADED_PROPERTY = "campaignsmoothing.agent.loaded";
     public static final String PLANET_MARKET_PATCH_PROPERTY = "campaignsmoothing.agent.planetMarkets";
+    public static final String PLANET_MARKET_TICKS_PER_CYCLE_PROPERTY = "campaignsmoothing.planetMarkets.ticksPerCycle";
     public static final String MARKET_LIST_PATCH_PROPERTY = "campaignsmoothing.agent.marketLists";
     public static final String MARKET_LIST_COPY_PROPERTY = "campaignsmoothing.marketLists.copy";
     public static final String FAST_FORWARD_PATCH_PROPERTY = "campaignsmoothing.agent.fastForward";

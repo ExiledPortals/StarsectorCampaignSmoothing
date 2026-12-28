@@ -109,23 +109,29 @@ public final class FrameProfiler {
             }
             running = recording;
         }
-        if (running.getState() == RecordingState.RUNNING) {
-            try {
-                running.stop();
-                writeReportOnce(running);
-                return null;
-            } catch (RuntimeException stopFailure) {
-                if (running.getState() == RecordingState.RUNNING) {
-                    forget(running);
-                    running.close();
-                    return "the profile couldn't be saved: " + stopFailure;
-                }
+        return running.getState() == RecordingState.RUNNING ? stopRunning(running) : finishStopped(running);
+    }
+
+    private static String stopRunning(Recording running) {
+        try {
+            running.stop();
+        } catch (RuntimeException stopFailure) {
+            if (running.getState() == RecordingState.RUNNING) {
+                forget(running);
+                running.close();
+                return "the profile couldn't be saved: " + stopFailure;
             }
-        }
-        if (running.getState() == RecordingState.STOPPED && !savingGaveUp(running)) {
-            return "the profile is still being saved";
+            return finishStopped(running);
         }
         writeReportOnce(running);
+        return null;
+    }
+
+    private static String finishStopped(Recording stopped) {
+        if (stopped.getState() == RecordingState.STOPPED && !savingGaveUp(stopped)) {
+            return "the profile is still being saved";
+        }
+        writeReportOnce(stopped);
         return null;
     }
 

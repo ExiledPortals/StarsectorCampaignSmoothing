@@ -50,7 +50,7 @@ public final class AttachProof {
         Class.forName(COMM_RELAY_TARGET_CLASS, false, gameLoader);
         Class.forName(FLEET_UPDATE_TARGET_CLASS, false, gameLoader);
         loadTooltipManagerClass(gameLoader);
-        System.setProperty(PlanetMarketHookAccess.TICKS_PER_CYCLE_PROPERTY, "8");
+        System.setProperty(RuntimePatcher.PLANET_MARKET_TICKS_PER_CYCLE_PROPERTY, "8");
         System.setProperty(RuntimePatcher.MARKET_LIST_COPY_PROPERTY, "true");
         System.setProperty(RuntimePatcher.FAST_FORWARD_MAX_STEP_PROPERTY, "0.0333");
         System.setProperty(RuntimePatcher.DISTANT_ENTITY_STEPS_PROPERTY, "8");

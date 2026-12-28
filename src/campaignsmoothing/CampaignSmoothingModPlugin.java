@@ -39,7 +39,7 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     private boolean patcherHooksFound;
     private PlanetMarketHookAccess planetMarketHook;
     private ProfilerAccess profiler;
-    private FeatureSwitchesAccess featureSwitches;
+    private LoadedSaveAccess loadedSave;
     private LunaLibSettings lunaLib;
 
     @Override
@@ -66,35 +66,31 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         findPatcherHooksOnce();
         SmoothingToggles toggles = SmoothingToggles.read(lunaLib, ModSettings.booleanOr(PROFILER_HOTKEY_SETTING, true),
                 ModSettings.intOr(PROFILER_KEY_SETTING, DEFAULT_PROFILER_KEY));
-        applyFeatureSwitches(toggles);
-        restoreHeldPlanetMarketTime(SavedHeldTime.takePlanetMarketTime());
+        startLoadedSave(toggles, SavedHeldTime.takePlanetMarketTime());
         addProfilerHotkey(toggles);
         boolean prepatcherSchedulesMarkets = PrepatcherDetector.isPrepatcherSchedulingMarkets();
         logPatchStatuses(prepatcherSchedulesMarkets);
         boolean marketsStaggered = prepatcherSchedulesMarkets || startMarketStagger(toggles);
-        if (featureSwitches != null) {
-            featureSwitches.copyMarketListsWhileMarketsAreStaggered(marketsStaggered);
+        if (loadedSave != null) {
+            loadedSave.copyMarketListsWhileMarketsAreStaggered(marketsStaggered);
         }
         handBackSavedMarketTime(SavedHeldTime.takeMarketTime());
     }
 
     @Override
     public void onNewGame() {
-        restoreHeldPlanetMarketTime(Map.of());
-    }
-
-    private void applyFeatureSwitches(SmoothingToggles toggles) {
-        if (featureSwitches != null) {
-            featureSwitches.apply(toggles);
-        }
-        if (!toggles.switchedOff().isEmpty()) {
-            LOG.info("Campaign Smoothing features switched off in its settings for this save: " + toggles.switchedOff());
+        if (loadedSave != null) {
+            loadedSave.forgetHeldTime();
         }
     }
 
-    private void restoreHeldPlanetMarketTime(Map<String, Float> heldTimeByPlanetId) {
-        if (planetMarketHook != null) {
-            planetMarketHook.restoreHeldTime(heldTimeByPlanetId);
+    private void startLoadedSave(SmoothingToggles toggles, Map<String, Float> heldPlanetTimeById) {
+        if (loadedSave != null) {
+            loadedSave.start(toggles, heldPlanetTimeById);
+        }
+        if (!toggles.switchedOffFeatures().isEmpty()) {
+            LOG.info("Campaign Smoothing features switched off in its settings for this save: "
+                    + toggles.switchedOffLabels());
         }
     }
 
@@ -120,7 +116,7 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     }
 
     private boolean startMarketStagger(SmoothingToggles toggles) {
-        if (!toggles.marketStagger()) {
+        if (!toggles.isOn(SmoothingFeature.MARKET_STAGGER)) {
             return false;
         }
         int ticksPerCycle = ticksPerCycle();
@@ -149,8 +145,7 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     @Override
     public void beforeGameSave() {
         try {
-            SavedHeldTime.store(heldMarketTime(), planetMarketHook == null ? Map.of()
-                    : planetMarketHook.heldTimeByPlanetId());
+            SavedHeldTime.store(heldMarketTime(), heldPlanetMarketTimeOfThisSave());
         } catch (RuntimeException storeFailure) {
             LOG.warn("Campaign Smoothing couldn't keep the time markets are holding in this save", storeFailure);
         }
@@ -170,6 +165,11 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
     @Override
     public void onGameSaveFailed() {
         afterGameSave();
+    }
+
+    private Map<String, Float> heldPlanetMarketTimeOfThisSave() {
+        boolean heldTimeIsResetOnLoad = loadedSave != null;
+        return planetMarketHook == null || !heldTimeIsResetOnLoad ? Map.of() : planetMarketHook.heldTimeByPlanetId();
     }
 
     private Map<String, Float> heldMarketTime() {
@@ -212,7 +212,8 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
         }
         System.setProperty(RuntimePatcher.MARKET_LIST_COPY_PROPERTY, "true");
         if (ModSettings.booleanOr(PATCH_PLANET_MARKETS_SETTING, true)) {
-            System.setProperty(PlanetMarketHookAccess.TICKS_PER_CYCLE_PROPERTY, Integer.toString(ticksPerCycle));
+            System.setProperty(RuntimePatcher.PLANET_MARKET_TICKS_PER_CYCLE_PROPERTY,
+                    Integer.toString(ticksPerCycle));
         }
     }
 
@@ -247,7 +248,7 @@ public class CampaignSmoothingModPlugin extends BaseModPlugin {
             return;
         }
         planetMarketHook = PlanetMarketHookAccess.findIfPatched();
-        featureSwitches = FeatureSwitchesAccess.find();
+        loadedSave = LoadedSaveAccess.find();
         profiler = ProfilerAccess.find();
         patcherHooksFound = true;
     }

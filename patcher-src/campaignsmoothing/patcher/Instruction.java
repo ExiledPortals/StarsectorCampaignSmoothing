@@ -33,4 +33,9 @@ final class Instruction {
     boolean loadsConstant(Object expected) {
         return opcode == Opcodes.LDC && expected.equals(constant);
     }
+
+    boolean changesControlFlow() {
+        return (opcode >= Opcodes.IFEQ && opcode <= Opcodes.RETURN) || opcode == Opcodes.IFNULL
+                || opcode == Opcodes.IFNONNULL || opcode == Opcodes.ATHROW;
+    }
 }

@@ -30,11 +30,11 @@ final class FleetUpkeepDecisions {
         }
     }
 
-    float shareOf(Object fleet, float vanillaValue, float skipped) {
+    float shareOf(Object fleet, float vanillaValue) {
         for (int age = 0; age < FLEETS_REMEMBERED; age++) {
             int slot = slotOfAge(age);
             if (fleets[slot] == fleet) {
-                return share(slot, vanillaValue, skipped);
+                return share(slot, vanillaValue);
             }
         }
         return vanillaValue;
@@ -48,11 +48,11 @@ final class FleetUpkeepDecisions {
         return (newestSlot - age + FLEETS_REMEMBERED) % FLEETS_REMEMBERED;
     }
 
-    private float share(int slot, float vanillaValue, float skipped) {
+    private float share(int slot, float vanillaValue) {
         float upkeepAmount = upkeepAmounts[slot];
         float vanillaAmount = vanillaAmounts[slot];
-        if (upkeepAmount == skipped) {
-            return skipped;
+        if (upkeepAmount == DistantEntityHook.SKIPPED) {
+            return DistantEntityHook.SKIPPED;
         }
         if (upkeepAmount == vanillaAmount || !(vanillaAmount > 0f)) {
             return vanillaValue;

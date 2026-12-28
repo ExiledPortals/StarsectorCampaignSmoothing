@@ -49,7 +49,7 @@ public final class HoverCheckPatchTest {
         if (patched == null) {
             return;
         }
-        List<Instruction> instructions = FastForwardPatch.recordInstructions(patched, scanSite.methodName,
+        List<Instruction> instructions = PatchTestKit.recordInstructions(patched, scanSite.methodName,
                 scanSite.methodDescriptor);
         int list = scanSite.entityListInstruction;
         check(instructions.get(list + 1).is(Opcodes.ALOAD, scanSite.cursorSlot)
@@ -58,7 +58,9 @@ public final class HoverCheckPatchTest {
                         && "entitiesNearCursor".equals(instructions.get(list + 3).name)
                         && instructions.get(list + 4).opcode == Opcodes.ASTORE,
                 gameJar + ": the entity list goes through the hook with the cursor and view scale before it's stored");
-        check(instructions.size() == scanSite.originalInstructionCount + 3,
+        int originalSize = PatchTestKit.recordInstructions(original, scanSite.methodName, scanSite.methodDescriptor)
+                .size();
+        check(instructions.size() == originalSize + 3,
                 gameJar + ": only the three hook instructions were added");
         check(PatchTestKit.hookCalls(patched, HoverCheckPatch.HOOK_CLASS).size() == 1,
                 gameJar + ": the hook is called once");

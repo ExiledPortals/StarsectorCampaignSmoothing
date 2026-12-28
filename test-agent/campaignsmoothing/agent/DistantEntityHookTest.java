@@ -547,15 +547,15 @@ public final class DistantEntityHookTest {
         FleetUpkeepDecisions decisions = new FleetUpkeepDecisions();
         decisions.remember(outer, 1f, skipped);
         decisions.end(outer);
-        check(decisions.shareOf(outer, 1f, skipped) == 1f, "a fleet's upkeep decision is dropped when its update ends");
+        check(decisions.shareOf(outer, 1f) == 1f, "a fleet's upkeep decision is dropped when its update ends");
         decisions.remember(outer, 1f, skipped);
         decisions.remember(outer, 0f, 0f);
         decisions.end(outer);
-        check(decisions.shareOf(outer, 1f, skipped) == skipped,
+        check(decisions.shareOf(outer, 1f) == skipped,
                 "a fleet's own nested update ending leaves the outer update's decision in place");
         decisions.remember(inner, 1f, 1f);
         decisions.end(outer);
-        check(decisions.shareOf(outer, 1f, skipped) == 1f && decisions.shareOf(inner, 0.5f, skipped) == 0.5f,
+        check(decisions.shareOf(outer, 1f) == 1f && decisions.shareOf(inner, 0.5f) == 0.5f,
                 "an update that ends drops the decisions of nested updates that never ended, as after an exception");
     }
 
@@ -1272,6 +1272,7 @@ public final class DistantEntityHookTest {
                     return null;
             }
         }));
+        LoadedSave.forgetHeldTime();
     }
 
     private static ViewportAPI viewportOf(float visibleWidth, float visibleHeight) {

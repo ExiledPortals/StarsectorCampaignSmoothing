@@ -46,7 +46,6 @@ public final class DistantEntityHook {
     private static boolean staggering;
     private static boolean handingOverHeldTime;
     private static boolean skippingBookkeeping;
-    private static int sectorIdentity;
     private static float playerX;
     private static float playerY;
     private static float nearRange = NEAR_RANGE;
@@ -70,7 +69,6 @@ public final class DistantEntityHook {
             handingOverHeldTime = ENTITY_TIME.isHoldingTime();
             return;
         }
-        forgetAnotherSave(sector);
         DISTANCE_CHECKS.startReplay();
         if (!(amount > 0f) || Float.isInfinite(amount) || !staggersIn(location, sector)) {
             DISTANCE_CHECKS.discard();
@@ -196,26 +194,12 @@ public final class DistantEntityHook {
         return sector != null && location == sector.getHyperspace() ? sector : null;
     }
 
-    public static void forgetHeldTime() {
-        sectorIdentity = 0;
+    static void forgetHeldTime() {
         staggering = false;
         handingOverHeldTime = false;
         skippingBookkeeping = false;
         steppedEntity = null;
         advancingEntity = null;
-        forgetHeldTimeOfAnotherSave();
-    }
-
-    private static void forgetAnotherSave(SectorAPI sector) {
-        int identityOfThisSector = System.identityHashCode(sector);
-        if (identityOfThisSector == sectorIdentity) {
-            return;
-        }
-        sectorIdentity = identityOfThisSector;
-        forgetHeldTimeOfAnotherSave();
-    }
-
-    private static void forgetHeldTimeOfAnotherSave() {
         WINDOW.reset();
         ENTITY_TIME.forget();
         ENTITY_TIME_IN_LOOP_ORDER.forget();

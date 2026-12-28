@@ -11,6 +11,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class PlanetMarketHookTest {
 
@@ -175,7 +176,7 @@ public final class PlanetMarketHookTest {
         for (int i = 0; i < 5; i++) {
             planetsAfterLoad.add(new PlanetMarket("p" + i, remoteSystemAfterLoad));
         }
-        PlanetMarketHook.restoreHeldTime(savedHeldTime);
+        LoadedSave.start(Set.of(), savedHeldTime);
         check(PlanetMarketHook.heldTimeByPlanetId().equals(savedHeldTime),
                 "a save right after the load keeps the time no planet has claimed yet");
         playerLocation = remoteSystemAfterLoad;

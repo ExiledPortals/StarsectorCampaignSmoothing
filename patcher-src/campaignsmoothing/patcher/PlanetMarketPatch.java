@@ -9,8 +9,7 @@ public final class PlanetMarketPatch extends GamePatch {
     static final String TARGET_CLASS = "com/fs/starfarer/campaign/BaseCampaignEntity";
     static final String HOOK_CLASS = "campaignsmoothing/agent/PlanetMarketHook";
 
-    private static final String TARGET_METHOD = "advance";
-    private static final String TARGET_METHOD_DESCRIPTOR = "(F)V";
+    private static final TargetMethod TARGET = new TargetMethod("advance", "(F)V");
     private static final String MARKET_INTERFACE = "com/fs/starfarer/api/campaign/econ/MarketAPI";
     private static final MethodCall MARKET_ADVANCE = MethodCall.onInterface(MARKET_INTERFACE, "advance", "(F)V");
     private static final MethodCall HOOK = MethodCall.staticMethod(HOOK_CLASS, "advance",
@@ -32,22 +31,11 @@ public final class PlanetMarketPatch extends GamePatch {
             return null;
         }
         return ClassPatching.rewrite(classBytes, (name, descriptor, method) ->
-                isTargetMethod(name, descriptor) ? new MarketAdvanceRedirect(method) : method);
+                TARGET.matches(name, descriptor) ? new MarketAdvanceRedirect(method) : method);
     }
 
     static int countMarketAdvanceCalls(byte[] classBytes) {
-        int[] marketAdvanceCalls = {0};
-        ClassPatching.scanCalls(classBytes, PlanetMarketPatch::isTargetMethod,
-                (opcode, owner, callName, callDescriptor) -> {
-                    if (MARKET_ADVANCE.matches(opcode, owner, callName, callDescriptor)) {
-                        marketAdvanceCalls[0]++;
-                    }
-                });
-        return marketAdvanceCalls[0];
-    }
-
-    private static boolean isTargetMethod(String name, String descriptor) {
-        return TARGET_METHOD.equals(name) && TARGET_METHOD_DESCRIPTOR.equals(descriptor);
+        return ClassPatching.countCalls(classBytes, TARGET::matches, MARKET_ADVANCE::matches);
     }
 
     private static final class MarketAdvanceRedirect extends InstructionVisitor {

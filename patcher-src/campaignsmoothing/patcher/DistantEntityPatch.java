@@ -306,7 +306,7 @@ public final class DistantEntityPatch extends GamePatch {
                     emitCall(loopNumber == loopToSkip ? SKIP_BOOKKEEPING_HOOK : SKIP_INDICATOR_HOOK);
                     emitJump(Opcodes.IFNE, nextEntityLabel);
                 }
-            } else if (loopHead == LoopHead.BODY_START && isBranch(instruction.opcode)) {
+            } else if (loopHead == LoopHead.BODY_START && instruction.changesControlFlow()) {
                 loopHead = LoopHead.LOOKING;
             }
         }
@@ -351,11 +351,6 @@ public final class DistantEntityPatch extends GamePatch {
             if (loopHead == LoopHead.BODY_START) {
                 loopHead = LoopHead.LOOKING;
             }
-        }
-
-        private static boolean isBranch(int opcode) {
-            return (opcode >= Opcodes.IFEQ && opcode <= Opcodes.RETURN) || opcode == Opcodes.IFNULL
-                    || opcode == Opcodes.IFNONNULL || opcode == Opcodes.ATHROW;
         }
     }
 }

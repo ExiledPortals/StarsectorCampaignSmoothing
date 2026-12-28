@@ -65,8 +65,7 @@ public final class FeatureSwitchesTest {
         PlanetMarketHook.advance(market, 0.1f);
         check(PlanetMarketHook.pendingAmountFor(market) > 0f, "a distant planet holds time while planet markets are on");
 
-        FeatureSwitches.applyForLoadedSave(Set.of(FeatureSwitches.PLANET_MARKETS));
-        PlanetMarketHook.restoreHeldTime(Map.of());
+        LoadedSave.start(Set.of(FeatureSwitches.PLANET_MARKETS), Map.of());
         check(PlanetMarketHook.heldMarketCount() == 0, "loading a save with planet markets off holds no time");
         advanced.clear();
         PlanetMarketHook.advance(market, 0.1f);
@@ -76,7 +75,7 @@ public final class FeatureSwitchesTest {
     }
 
     private static void fastForwardRunsTheGamesStepsWhenOff() {
-        FeatureSwitches.applyForLoadedSave(Set.of(FeatureSwitches.FAST_FORWARD));
+        LoadedSave.start(Set.of(FeatureSwitches.FAST_FORWARD), Map.of());
         for (int frame = 0; frame < 50; frame++) {
             check(FastForwardHook.stepsThisFrame(4, 0.05f) == 4, "with fast-forward off the game's step count stays");
             for (int step = 0; step < 4; step++) {
@@ -97,7 +96,7 @@ public final class FeatureSwitchesTest {
         CommRelayHook.relaysIn(system, "comm_relay");
         CommRelayHook.relaysIn(system, "comm_relay");
         check(scans[0] == 1, "with the comm relay switch on a fresh scan is reused");
-        FeatureSwitches.applyForLoadedSave(Set.of(FeatureSwitches.COMM_RELAY));
+        LoadedSave.start(Set.of(FeatureSwitches.COMM_RELAY), Map.of());
         for (int frame = 0; frame < 3; frame++) {
             check(CommRelayHook.relaysIn(system, "comm_relay").equals(List.of(relay)),
                     "with the comm relay switch off the relays are found");
@@ -111,7 +110,7 @@ public final class FeatureSwitchesTest {
         allOn();
         check(HoverCheckHook.entitiesNearCursor(entities, new Vector2f(), 1f).isEmpty(),
                 "with the hover switch on far objects are left out");
-        FeatureSwitches.applyForLoadedSave(Set.of(FeatureSwitches.HOVER_CHECK));
+        LoadedSave.start(Set.of(FeatureSwitches.HOVER_CHECK), Map.of());
         check(HoverCheckHook.entitiesNearCursor(entities, new Vector2f(), 1f) == entities,
                 "with the hover switch off the game's own list is used");
     }
@@ -119,7 +118,7 @@ public final class FeatureSwitchesTest {
     private static void distantObjectsStepEveryFrameWhenOff() {
         List<Float> advanced = new ArrayList<>();
         SectorEntityToken jumpPoint = stub(SectorEntityToken.class, Map.of("advance", call -> advanced.add((Float) call[0])));
-        FeatureSwitches.applyForLoadedSave(Set.of(FeatureSwitches.DISTANT_OBJECTS));
+        LoadedSave.start(Set.of(FeatureSwitches.DISTANT_OBJECTS), Map.of());
         for (int step = 0; step < 6; step++) {
             DistantEntityHook.beginLocationStep(PLAYER_LOCATION, 0.1f);
             check(!DistantEntityHook.skipsEntityStep(jumpPoint, 0.1f), "with distant objects off no step is skipped");
@@ -135,14 +134,14 @@ public final class FeatureSwitchesTest {
         List<Float> aiAmounts = new ArrayList<>();
         CampaignFleetAIAPI ai = stub(CampaignFleetAIAPI.class, Map.of("advance", call -> aiAmounts.add((Float) call[0])));
         CampaignFleetAPI fleet = stub(CampaignFleetAPI.class, Map.of());
-        FeatureSwitches.applyForLoadedSave(Set.of(FeatureSwitches.DISTANT_OBJECTS));
+        LoadedSave.start(Set.of(FeatureSwitches.DISTANT_OBJECTS), Map.of());
         check(!FeatureSwitches.distantFleets, "distant fleets stay off while distant objects are off");
         DistantFleetHook.advanceFleetAi(ai, 0.25f, fleet);
         check(aiAmounts.equals(List.of(0.25f)), "a fleet's AI advances by the game's amount with the switches off");
     }
 
     private static void allOn() {
-        FeatureSwitches.applyForLoadedSave(Set.of());
+        LoadedSave.start(Set.of(), Map.of());
     }
 
     // Proxy.newProxyInstance returns Object, and the proxy implements exactly the requested type

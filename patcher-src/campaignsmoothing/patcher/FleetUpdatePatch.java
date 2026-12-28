@@ -10,8 +10,8 @@ public final class FleetUpdatePatch extends GamePatch {
     static final String TARGET_CLASS = "com/fs/starfarer/campaign/fleet/CampaignFleet";
     static final String HOOK_CLASS = "campaignsmoothing/agent/DistantFleetHook";
 
-    private static final String TARGET_METHOD = "advance";
     private static final String ADVANCE_DESCRIPTOR = "(F)V";
+    private static final TargetMethod TARGET = new TargetMethod("advance", ADVANCE_DESCRIPTOR);
     private static final String AI_INTERFACE = "com/fs/starfarer/api/campaign/ai/CampaignFleetAIAPI";
     private static final String LOGISTICS_CLASS = "com/fs/starfarer/campaign/fleet/LogisticsModule";
     private static final String PERSON_CLASS = "com/fs/starfarer/rpg/Person";
@@ -20,8 +20,8 @@ public final class FleetUpdatePatch extends GamePatch {
     private static final String HULL_MOD_EFFECT = "com/fs/starfarer/api/combat/HullModEffect";
     private static final String MEMBER_API = "Lcom/fs/starfarer/api/fleet/FleetMemberAPI;";
     private static final String FLEET_API = "Lcom/fs/starfarer/api/campaign/CampaignFleetAPI;";
-    private static final MethodCall AI_ADVANCE = MethodCall.onInterface(AI_INTERFACE, "advance", ADVANCE_DESCRIPTOR);
-    private static final MethodCall LOGISTICS_ADVANCE = MethodCall.onClass(LOGISTICS_CLASS, "advance",
+    static final MethodCall AI_ADVANCE = MethodCall.onInterface(AI_INTERFACE, "advance", ADVANCE_DESCRIPTOR);
+    static final MethodCall LOGISTICS_ADVANCE = MethodCall.onClass(LOGISTICS_CLASS, "advance",
             ADVANCE_DESCRIPTOR);
     static final MethodCall PERSON_ADVANCE = MethodCall.onClass(PERSON_CLASS, "advance", ADVANCE_DESCRIPTOR);
     static final MethodCall STATS_ADVANCE = MethodCall.onClass(STATS_CLASS, "advance", ADVANCE_DESCRIPTOR);
@@ -60,40 +60,20 @@ public final class FleetUpdatePatch extends GamePatch {
     }
 
     static byte[] patch(byte[] classBytes) {
-        int[] calls = countCalls(classBytes);
-        if (calls[0] != 1 || calls[1] != 1) {
+        if (countCalls(classBytes, AI_ADVANCE) != 1 || countCalls(classBytes, LOGISTICS_ADVANCE) != 1) {
             return null;
         }
         return ClassPatching.rewrite(classBytes, (name, descriptor, method) ->
-                isTargetMethod(name, descriptor) ? new FleetUpdateRedirect(method) : method);
+                TARGET.matches(name, descriptor) ? new FleetUpdateRedirect(method) : method);
     }
 
-    static int[] countCalls(byte[] classBytes) {
-        int[] aiAndLogisticsCalls = {0, 0};
-        ClassPatching.scanCalls(classBytes, FleetUpdatePatch::isTargetMethod,
-                (opcode, owner, callName, callDescriptor) -> {
-                    if (AI_ADVANCE.matches(opcode, owner, callName, callDescriptor)) {
-                        aiAndLogisticsCalls[0]++;
-                    } else if (LOGISTICS_ADVANCE.matches(opcode, owner, callName, callDescriptor)) {
-                        aiAndLogisticsCalls[1]++;
-                    }
-                });
-        return aiAndLogisticsCalls;
+    static int countCalls(byte[] classBytes, MethodCall call) {
+        return ClassPatching.countCalls(classBytes, TARGET::matches, call::matches);
     }
 
     static int countUpkeepCalls(byte[] classBytes) {
-        int[] upkeepCalls = {0};
-        ClassPatching.scanCalls(classBytes, FleetUpdatePatch::isTargetMethod,
-                (opcode, owner, callName, callDescriptor) -> {
-                    if (upkeepHookFor(opcode, owner, callName, callDescriptor) != null) {
-                        upkeepCalls[0]++;
-                    }
-                });
-        return upkeepCalls[0];
-    }
-
-    private static boolean isTargetMethod(String name, String descriptor) {
-        return TARGET_METHOD.equals(name) && ADVANCE_DESCRIPTOR.equals(descriptor);
+        return ClassPatching.countCalls(classBytes, TARGET::matches,
+                (opcode, owner, name, descriptor) -> upkeepHookFor(opcode, owner, name, descriptor) != null);
     }
 
     private static MethodCall upkeepHookFor(int opcode, String owner, String name, String descriptor) {

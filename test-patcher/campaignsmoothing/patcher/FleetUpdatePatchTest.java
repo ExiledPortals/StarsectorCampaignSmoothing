@@ -25,8 +25,9 @@ public final class FleetUpdatePatchTest {
         if (patched == null) {
             return;
         }
-        int[] directCalls = FleetUpdatePatch.countCalls(patched);
-        check(directCalls[0] == 0 && directCalls[1] == 0, gameJar + ": no direct AI or logistics advance left");
+        check(FleetUpdatePatch.countCalls(patched, FleetUpdatePatch.AI_ADVANCE) == 0
+                        && FleetUpdatePatch.countCalls(patched, FleetUpdatePatch.LOGISTICS_ADVANCE) == 0,
+                gameJar + ": no direct AI or logistics advance left");
         List<String> hookCalls = PatchTestKit.hookCalls(patched, FleetUpdatePatch.HOOK_CLASS);
         check(count(hookCalls, "advanceFleetAi") == 1, gameJar + ": AI advance goes through the hook");
         check(count(hookCalls, "advanceFleetLogistics") == 1, gameJar + ": logistics advance goes through the hook");

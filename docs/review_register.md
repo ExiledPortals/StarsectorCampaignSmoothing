@@ -23,3 +23,7 @@ A listed item may be raised again only when the code has changed so that its rea
 
 - `attachPatcherOnce()` is called from `onGameLoad` as well as at startup. Intended: when the game starts from AFAP's startup cache, the startup call never runs (fixed in 0.4.2).
 - A few members only tests use stay in the main code: `StaggeredScheduler.pendingAmountFor` and `trackedItemCount`, `FrameProfiler.recordedSeconds` and PlanetMarketHook's test accessors.
+- The patcher setup (`configurePatcher` and the `configure*Patch` steps with their setting names) stays in CampaignSmoothingModPlugin instead of its own class.
+- Each agent access class (`ProfilerAccess`, `LoadedSaveAccess`, `PlanetMarketHookAccess`) does its own agent-loaded check and class lookup instead of sharing a helper.
+- The plugin, agent and patch tests each keep their own check helpers (`test/Checks`, `test-agent/Checks`, `PatchTestKit`) instead of one shared test source folder.
+- `AttachSupport` stays its own class although only RuntimePatcher uses it.

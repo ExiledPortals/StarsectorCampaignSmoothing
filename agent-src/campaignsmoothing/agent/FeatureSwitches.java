@@ -26,9 +26,7 @@ public final class FeatureSwitches {
         marketListsCopied = marketsStaggered;
     }
 
-    public static void applyForLoadedSave(Set<String> switchedOffFeatures) {
-        DistantEntityHook.forgetHeldTime();
-        FastForwardHook.forgetOwedTime();
+    static void apply(Set<String> switchedOffFeatures) {
         planetMarkets = !switchedOffFeatures.contains(PLANET_MARKETS);
         fastForward = !switchedOffFeatures.contains(FAST_FORWARD);
         distantObjects = !switchedOffFeatures.contains(DISTANT_OBJECTS);

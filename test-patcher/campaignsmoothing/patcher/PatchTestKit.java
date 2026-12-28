@@ -67,6 +67,22 @@ final class PatchTestKit {
         }
     }
 
+    static List<Instruction> recordInstructions(byte[] classBytes, String methodName, String methodDescriptor) {
+        List<Instruction> recorded = new ArrayList<>();
+        ClassPatching.scan(classBytes, (name, descriptor) -> {
+            if (!methodName.equals(name) || !methodDescriptor.equals(descriptor)) {
+                return null;
+            }
+            return new InstructionRecorder() {
+                @Override
+                public void visitEnd() {
+                    recorded.addAll(instructions);
+                }
+            };
+        });
+        return recorded;
+    }
+
     static List<String> hookCalls(byte[] classBytes, String hookClass) {
         List<String> hookCalls = new ArrayList<>();
         ClassPatching.scanCalls(classBytes, (name, descriptor) -> true,

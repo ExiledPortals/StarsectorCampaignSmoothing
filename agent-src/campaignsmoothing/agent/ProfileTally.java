@@ -12,6 +12,8 @@ import java.util.Set;
 final class ProfileTally {
 
     private static final int METHODS_PER_MOD = 5;
+    private static final int MOD_COLUMN_WIDTH = 40;
+    private static final String MOD_COLUMN = "%-" + MOD_COLUMN_WIDTH + "s";
     private static final double MIN_SHARE_LISTED = 0.001;
     private static final double BYTES_PER_MEGABYTE = 1024.0 * 1024.0;
 
@@ -65,7 +67,8 @@ final class ProfileTally {
         report.append("Started: share of the game thread's busy time spent on work this mod started, including the\n"
                 + "game code and other mods it called. Own code: share spent inside this mod's own code, not counting game code it called.\n"
                 + "Allocated: memory this mod's work allocated, which the garbage collector later has to clean up.\n\n");
-        report.append(String.format(Locale.ROOT, "%-40s %8s %9s %12s\n", "Mod", "Started", "Own code", "Allocated"));
+        report.append(String.format(Locale.ROOT, MOD_COLUMN + " %8s %9s %12s\n", "Mod", "Started", "Own code",
+                "Allocated"));
         List<String> listed = new ArrayList<>();
         for (String mod : modsByShare()) {
             double started = startedShare(mod);
@@ -76,7 +79,8 @@ final class ProfileTally {
             listed.add(mod);
             String allocated = String.format(Locale.ROOT, "%.1f MB/s",
                     bytesAllocatedStartedBy.getOrDefault(mod, 0L) / BYTES_PER_MEGABYTE / Math.max(recordedSeconds, 1.0));
-            report.append(String.format(Locale.ROOT, "%-40s %7.1f%% %8s %12s\n", clip(mod, 40), started * 100.0,
+            report.append(String.format(Locale.ROOT, MOD_COLUMN + " %7.1f%% %8s %12s\n", clip(mod, MOD_COLUMN_WIDTH),
+                    started * 100.0,
                     mod.equals(StackAttribution.NO_MOD) ? "-" : String.format(Locale.ROOT, "%.1f%%", ownCode * 100.0),
                     allocated));
         }

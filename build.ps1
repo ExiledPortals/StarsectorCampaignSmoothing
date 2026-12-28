@@ -117,7 +117,7 @@ Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClass
 Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.FleetUpdatePatchTest') + $patchedGameJars) 'fleet update patch checks failed'
 Invoke-Tool "$jdk\java.exe" (@('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses", 'campaignsmoothing.patcher.HoverCheckPatchTest') + $patchedGameJars) 'hover check patch checks failed'
 $gameVerificationFlags = @('-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerificationLocal', '-XX:-BytecodeVerificationRemote')
-Invoke-Tool "$jdk\java.exe" ($gameVerificationFlags + @('-cp', "$modClasses;$testClasses;$agentClasses;$patcherClasses;$AsmJar;$gameClassPath", 'campaignsmoothing.SharedNamesTest')) 'shared name checks failed'
+Invoke-Tool "$jdk\java.exe" ($gameVerificationFlags + @('-cp', "$modClasses;$testClasses;$agentClasses;$patcherClasses;$AsmJar;$gameClassPath", 'campaignsmoothing.SharedNamesTest', "$root\data\config\LunaSettings.csv")) 'shared name checks failed'
 Invoke-Tool "$jdk\java.exe" ($gameVerificationFlags + @('-cp', "$patcherClasses;$AsmJar;$patcherTestClasses;$agentClasses", 'campaignsmoothing.patcher.ObfuscatedNameRelinkTest') + $patchedGameJars) 'obfuscated name relink checks failed'
 
 foreach ($install in $testedInstalls) {

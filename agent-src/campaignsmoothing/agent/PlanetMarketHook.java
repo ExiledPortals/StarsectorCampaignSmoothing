@@ -82,8 +82,7 @@ public final class PlanetMarketHook {
         return heldTimeByPlanetId;
     }
 
-    public static void restoreHeldTime(Map<String, Float> heldTimeByPlanetId) {
-        forgetHeldTime();
+    static void restoreHeldTime(Map<String, Float> heldTimeByPlanetId) {
         RESTORED_TIME_BY_PLANET_ID.putAll(heldTimeByPlanetId);
         restoredAtCallSerial = callSerial;
     }

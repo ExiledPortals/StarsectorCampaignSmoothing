@@ -106,7 +106,7 @@ public final class HoverCheckPatch extends GamePatch {
         for (int index = viewMult - 1; index > 0; index--) {
             if (NEW_VECTOR.matches(instructions.get(index - 1)) && instructions.get(index).opcode == Opcodes.ASTORE) {
                 return new ScanSite(methodName, methodDescriptor, entityList, instructions.get(index).variable,
-                        viewMultSlot, instructions.size());
+                        viewMultSlot);
             }
         }
         return null;
@@ -140,16 +140,14 @@ public final class HoverCheckPatch extends GamePatch {
         final int entityListInstruction;
         final int cursorSlot;
         final int viewMultSlot;
-        final int originalInstructionCount;
 
         ScanSite(String methodName, String methodDescriptor, int entityListInstruction, int cursorSlot,
-                 int viewMultSlot, int originalInstructionCount) {
+                 int viewMultSlot) {
             this.methodName = methodName;
             this.methodDescriptor = methodDescriptor;
             this.entityListInstruction = entityListInstruction;
             this.cursorSlot = cursorSlot;
             this.viewMultSlot = viewMultSlot;
-            this.originalInstructionCount = originalInstructionCount;
         }
 
         boolean isIn(String name, String descriptor) {
